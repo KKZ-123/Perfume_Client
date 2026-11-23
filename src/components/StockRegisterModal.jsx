@@ -292,6 +292,47 @@ const StockRegisterForm = ({
   const [openBottleStatus, setOpenBottleStatus] = useState('OPENED');
   const [hasUserEditedOpenBottleCode, setHasUserEditedOpenBottleCode] = useState(false);
 
+  // Selected Perfume for Decant Offering Form
+  const [decantPerfumeId, setDecantPerfumeId] = useState(initialItem?.id || catalog[0]?.id || '');
+  const [deductSealedBottle, setDeductSealedBottle] = useState(true);
+
+  // Selected decant item helper
+  const selectedDecantPerfume = catalog.find((p) => p.id === decantPerfumeId) || catalog[0] || null;
+
+  useEffect(() => {
+    if (catalog.length > 0 && !decantPerfumeId) {
+      const first = catalog[0];
+      setDecantPerfumeId(first.id);
+      const numMl = first.size_ml || parseFloat(String(first.size || '').replace(/[^0-9.]/g, '')) || 100;
+      setInitialMl(String(numMl));
+      setBalanceMl(String(numMl));
+      setOpenBottleCode(`${first.sku || 'PERF'}-OB001`);
+    }
+  }, [catalog, decantPerfumeId]);
+
+  const handleDecantPerfumeSelect = (id) => {
+    setDecantPerfumeId(id);
+    const found = catalog.find((p) => p.id === id);
+    if (found) {
+      const numMl = found.size_ml || parseFloat(String(found.size || '').replace(/[^0-9.]/g, '')) || 100;
+      setInitialMl(String(numMl));
+      setBalanceMl(String(numMl));
+      setOpenBottleCode(`${found.sku || 'PERF'}-OB001`);
+      setHasUserEditedOpenBottleCode(false);
+      if (found.decantPrices && found.decantPrices.length > 0) {
+        setDecantSizes(
+          found.decantPrices.map((d, i) => ({
+            id: `ds-${d.size_ml || i}-${Date.now()}`,
+            size_ml: d.size_ml,
+            sell_price: d.sell_price,
+            container_cost: d.container_cost || 0,
+            status: d.status || 'ACTIVE'
+          }))
+        );
+      }
+    }
+  };
+
   // Decant Sizes (perfume_decantprice) Form State
   const [decantSizes, setDecantSizes] = useState([
     { id: 'ds-5', size_ml: 5, sell_price: '', container_cost: 0, status: 'ACTIVE' },
@@ -344,8 +385,13 @@ const StockRegisterForm = ({
   };
 
   const handleAutoOpenBottleCode = () => {
-    const base = sku.trim() || generateSuggestedSku(name, concentration, size);
-    setOpenBottleCode(`${base}-OB001`);
+    if (mode === 'new' && offeringType === 'decant') {
+      const base = selectedDecantPerfume?.sku?.trim() || 'PERF';
+      setOpenBottleCode(`${base}-OB001`);
+    } else {
+      const base = sku.trim() || generateSuggestedSku(name, concentration, size);
+      setOpenBottleCode(`${base}-OB001`);
+    }
     setHasUserEditedOpenBottleCode(false);
   };
 
@@ -430,65 +476,27 @@ const StockRegisterForm = ({
     setError('');
 
     if (mode === 'new') {
-      if (!name.trim()) {
-        setError('Fragrance name is required.');
-        return;
-      }
-
-      const origPriceNum = originalPrice !== '' ? parseFloat(originalPrice) : 0;
-      if (originalPrice !== '' && (isNaN(origPriceNum) || origPriceNum < 0)) {
-        setError('Please enter a valid original price.');
-        return;
-      }
-
-      let priceNum = 0;
-      let stockNum = 0;
-
-      // Full bottle validation
-      if (offeringType === 'full') {
-        priceNum = parseFloat(price);
-        if (isNaN(priceNum) || priceNum < 0) {
-          setError('Please enter a valid retail price for full size bottle.');
-          return;
-        }
-        stockNum = parseInt(stock, 10);
-        if (isNaN(stockNum) || stockNum < 0) {
-          setError('Please enter a valid initial stock quantity.');
-          return;
-        }
-      } else {
-        // Decant only
-        priceNum = price !== '' ? parseFloat(price) : 0;
-        stockNum = stock !== '' ? parseInt(stock, 10) : 0;
-      }
-
-      const reorderNum = parseInt(reorderLevel, 10);
-      if (isNaN(reorderNum) || reorderNum < 0) {
-        setError('Please enter a valid reorder threshold level.');
-        return;
-      }
-
-      // Decant validation (if decant)
-      let parsedInitialMl = 0;
-      let parsedBalanceMl = 0;
-      let finalOpenBottleCode = '';
-
       if (offeringType === 'decant') {
-        finalOpenBottleCode = openBottleCode.trim() || `${(sku.trim() || generateSuggestedSku(name, concentration, size))}-OB001`;
+        if (!selectedDecantPerfume) {
+          setError('Please select a fragrance from the dropdown list.');
+          return;
+        }
+
+        const finalOpenBottleCode = openBottleCode.trim() || `${selectedDecantPerfume.sku || 'PERF'}-OB001`;
         if (!finalOpenBottleCode) {
           setError('Open bottle code is required for decant tracking.');
           return;
         }
 
-        parsedInitialMl = parseFloat(initialMl);
+        const parsedInitialMl = parseFloat(initialMl);
         if (isNaN(parsedInitialMl) || parsedInitialMl <= 0) {
-          setError('Open bottle initial ml must be greater than 0.');
+          setError('Open bottle initial volume must be greater than 0 ml.');
           return;
         }
 
-        parsedBalanceMl = parseFloat(balanceMl);
+        const parsedBalanceMl = parseFloat(balanceMl);
         if (isNaN(parsedBalanceMl) || parsedBalanceMl < 0 || parsedBalanceMl > parsedInitialMl) {
-          setError(`Open bottle balance ml must be between 0 and ${parsedInitialMl} ml.`);
+          setError(`Open bottle balance must be between 0 and ${parsedInitialMl} ml.`);
           return;
         }
 
@@ -522,6 +530,96 @@ const StockRegisterForm = ({
             return;
           }
         }
+
+        setIsSubmitting(true);
+        try {
+          const openBottleData = {
+            perfume_id: selectedDecantPerfume.id,
+            code: finalOpenBottleCode,
+            initial_ml: parsedInitialMl,
+            balance_ml: parsedBalanceMl,
+            status: openBottleStatus || 'OPENED',
+            opened_date: openedDate || new Date().toISOString().split('T')[0]
+          };
+
+          const decantPricesData = decantSizes.map(d => ({
+            perfume_id: selectedDecantPerfume.id,
+            size_ml: parseFloat(d.size_ml),
+            sell_price: parseFloat(d.sell_price) || 0,
+            container_cost: parseFloat(d.container_cost) || 0,
+            status: d.status || 'ACTIVE'
+          }));
+
+          const token = getAuthToken();
+          const headers = { 'Content-Type': 'application/json' };
+          if (token) headers['Authorization'] = `Bearer ${token}`;
+
+          try {
+            await apiFetch(API_ENDPOINTS.OPENBOTTLES, {
+              method: 'POST',
+              headers,
+              body: JSON.stringify(openBottleData)
+            });
+            for (const dp of decantPricesData) {
+              await apiFetch(API_ENDPOINTS.DECANTPRICES, {
+                method: 'POST',
+                headers,
+                body: JSON.stringify(dp)
+              });
+            }
+          } catch (apiErr) {
+            console.warn('Backend decant API sync notice:', apiErr);
+          }
+
+          if (onRegisterStock) {
+            onRegisterStock({
+              isExisting: true,
+              isOpenBottleOnly: true,
+              existingId: selectedDecantPerfume.id,
+              name: selectedDecantPerfume.name,
+              deductSealedUnit: deductSealedBottle,
+              hasDecant: true,
+              openBottle: openBottleData,
+              decantPrices: decantPricesData,
+              notes: notes.trim()
+            });
+          }
+          onClose();
+        } catch (err) {
+          console.error('Error submitting decant offering:', err);
+          setError('Failed to configure decant bottle. Please try again.');
+        } finally {
+          setIsSubmitting(false);
+        }
+        return;
+      }
+
+      if (!name.trim()) {
+        setError('Fragrance name is required.');
+        return;
+      }
+
+      const origPriceNum = originalPrice !== '' ? parseFloat(originalPrice) : 0;
+      if (originalPrice !== '' && (isNaN(origPriceNum) || origPriceNum < 0)) {
+        setError('Please enter a valid original price.');
+        return;
+      }
+
+      const priceNum = parseFloat(price);
+      if (isNaN(priceNum) || priceNum < 0) {
+        setError('Please enter a valid retail price for full size bottle.');
+        return;
+      }
+      const stockNum = parseInt(stock, 10);
+      if (isNaN(stockNum) || stockNum < 0) {
+        setError('Please enter a valid initial stock quantity.');
+        return;
+      }
+
+      const reorderNum = parseInt(reorderLevel, 10);
+      if (isNaN(reorderNum) || reorderNum < 0) {
+        setError('Please enter a valid reorder threshold level.');
+        return;
       }
 
       setIsSubmitting(true);
@@ -888,9 +986,11 @@ const StockRegisterForm = ({
                     onClick={() => {
                       setOfferingType('decant');
                       setError('');
-                      if (!openBottleCode) {
-                        const base = sku.trim() || generateSuggestedSku(name, concentration, size);
-                        setOpenBottleCode(`${base}-OB001`);
+                      if (selectedDecantPerfume) {
+                        const numMl = selectedDecantPerfume.size_ml || parseFloat(String(selectedDecantPerfume.size || '').replace(/[^0-9.]/g, '')) || 100;
+                        setInitialMl(String(numMl));
+                        setBalanceMl(String(numMl));
+                        setOpenBottleCode(`${selectedDecantPerfume.sku || 'PERF'}-OB001`);
                       }
                     }}
                   >
@@ -903,341 +1003,334 @@ const StockRegisterForm = ({
                 </div>
               </div>
 
-              {/* Row 1: Fragrance Name & SKU */}
-              <div className="sr-row-name-sku">
-                <div className="pos-form-group" style={{ marginBottom: 0 }}>
-                  <label className="pos-label">
-                    Fragrance Name <span style={{ color: 'var(--red-alert)' }}>*</span>
-                  </label>
-                  <input
-                    type="text"
-                    className="pos-input"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    // placeholder="e.g. Velvet Tonka, Rose Royale"
-                    required
-                  />
-                </div>
-
-                <div className="pos-form-group" style={{ marginBottom: 0 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <label className="pos-label">SKU Code</label>
-                    <button
-                      type="button"
-                      onClick={handleAutoSku}
-                      style={{
-                        background: 'transparent',
-                        border: 'none',
-                        color: 'var(--purple-brand)',
-                        fontSize: '11px',
-                        cursor: 'pointer',
-                        padding: 0,
-                        textDecoration: 'underline'
-                      }}
-                      title="Auto-generate SKU from name & concentration"
-                    >
-                      Auto-generate
-                    </button>
-                  </div>
-                  <input
-                    type="text"
-                    className="pos-input"
-                    value={sku}
-                    onChange={(e) => setSku(e.target.value)}
-                    // placeholder="e.g. VT-EDP-50"
-                    style={{ fontFamily: 'monospace', fontWeight: 600 }}
-                  />
-                </div>
-              </div>
-
-              {/* Row 2: Brand, Gender, Type, Size */}
-              <div className="sr-row-details">
-                <div
-                  ref={brandContainerRef}
-                  className="pos-form-group"
-                  style={{
-                    marginBottom: 0,
-                    position: 'relative',
-                    zIndex: isBrandDropdownOpen ? 30 : 1
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <label className="pos-label">Brand</label>
-                    {isCreatingBrand && (
-                      <span style={{ fontSize: '11px', color: 'var(--purple-brand)', fontWeight: 600 }}>
-                        Adding brand...
-                      </span>
-                    )}
-                  </div>
-                  <div className="pos-select-wrapper" style={{ position: 'relative' }}>
-                    <input
-                      ref={brandInputRef}
-                      type="text"
-                      className="pos-input"
-                      value={brandInput}
-                      onChange={(e) => {
-                        setBrandInput(e.target.value);
-                        if (!isBrandDropdownOpen) setIsBrandDropdownOpen(true);
-                      }}
-                      onFocus={() => setIsBrandDropdownOpen(true)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          if (showAddBrandSuggestion) {
-                            handleCreateBrand(brandInput);
-                          } else if (filteredBrands.length > 0) {
-                            setBrand(filteredBrands[0].name);
-                            setBrandInput(filteredBrands[0].name);
-                            setIsBrandDropdownOpen(false);
-                          }
-                        } else if (e.key === 'Escape') {
-                          setIsBrandDropdownOpen(false);
-                        }
-                      }}
-                      placeholder="Type or select brand..."
-                      style={{ paddingRight: '32px' }}
-                      autoComplete="off"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsBrandDropdownOpen((prev) => !prev);
-                        brandInputRef.current?.focus();
-                      }}
-                      style={{
-                        position: 'absolute',
-                        right: '8px',
-                        top: '50%',
-                        transform: 'translateY(-50%)',
-                        background: 'transparent',
-                        border: 'none',
-                        cursor: 'pointer',
-                        padding: '4px',
-                        color: 'var(--text-muted, #78716c)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center'
-                      }}
-                      title="Toggle brand suggestions"
-                    >
-                      <ChevronDownIcon
-                        className="w-4 h-4"
-                        style={{
-                          transform: isBrandDropdownOpen ? 'rotate(180deg)' : 'none',
-                          transition: 'transform 0.2s ease'
-                        }}
+              {offeringType === 'full' ? (
+                <>
+                  {/* Row 1: Fragrance Name & SKU */}
+                  <div className="sr-row-name-sku">
+                    <div className="pos-form-group" style={{ marginBottom: 0 }}>
+                      <label className="pos-label">
+                        Fragrance Name <span style={{ color: 'var(--red-alert)' }}>*</span>
+                      </label>
+                      <input
+                        type="text"
+                        className="pos-input"
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        required
                       />
-                    </button>
+                    </div>
+
+                    <div className="pos-form-group" style={{ marginBottom: 0 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <label className="pos-label">SKU Code</label>
+                        <button
+                          type="button"
+                          onClick={handleAutoSku}
+                          style={{
+                            background: 'transparent',
+                            border: 'none',
+                            color: 'var(--purple-brand)',
+                            fontSize: '11px',
+                            cursor: 'pointer',
+                            padding: 0,
+                            textDecoration: 'underline'
+                          }}
+                          title="Auto-generate SKU from name & concentration"
+                        >
+                          Auto-generate
+                        </button>
+                      </div>
+                      <input
+                        type="text"
+                        className="pos-input"
+                        value={sku}
+                        onChange={(e) => setSku(e.target.value)}
+                        style={{ fontFamily: 'monospace', fontWeight: 600 }}
+                      />
+                    </div>
                   </div>
 
-                  {/* Dropdown Suggestions List */}
-                  {isBrandDropdownOpen && (
+                  {/* Row 2: Brand, Gender, Type, Size */}
+                  <div className="sr-row-details">
                     <div
+                      ref={brandContainerRef}
+                      className="pos-form-group"
                       style={{
-                        position: 'absolute',
-                        top: 'calc(100% + 4px)',
-                        left: 0,
-                        right: 0,
-                        minWidth: '220px',
-                        maxHeight: '220px',
-                        overflowY: 'auto',
-                        background: '#ffffff',
-                        border: '1px solid #dfd8e6',
-                        borderRadius: '10px',
-                        boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.15), 0 8px 10px -6px rgba(0, 0, 0, 0.1)',
-                        zIndex: 100
+                        marginBottom: 0,
+                        position: 'relative',
+                        zIndex: isBrandDropdownOpen ? 30 : 1
                       }}
                     >
-                      {/* Suggestion to insert brand if user typed a name not in brand list */}
-                      {showAddBrandSuggestion && (
-                        <div
-                          className="brand-suggestion-add-item"
-                          onClick={() => handleCreateBrand(brandInput)}
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <label className="pos-label">Brand</label>
+                        {isCreatingBrand && (
+                          <span style={{ fontSize: '11px', color: 'var(--purple-brand)', fontWeight: 600 }}>
+                            Adding brand...
+                          </span>
+                        )}
+                      </div>
+                      <div className="pos-select-wrapper" style={{ position: 'relative' }}>
+                        <input
+                          ref={brandInputRef}
+                          type="text"
+                          className="pos-input"
+                          value={brandInput}
+                          onChange={(e) => {
+                            setBrandInput(e.target.value);
+                            if (!isBrandDropdownOpen) setIsBrandDropdownOpen(true);
+                          }}
+                          onFocus={() => setIsBrandDropdownOpen(true)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              if (showAddBrandSuggestion) {
+                                handleCreateBrand(brandInput);
+                              } else if (filteredBrands.length > 0) {
+                                setBrand(filteredBrands[0].name);
+                                setBrandInput(filteredBrands[0].name);
+                                setIsBrandDropdownOpen(false);
+                              }
+                            } else if (e.key === 'Escape') {
+                              setIsBrandDropdownOpen(false);
+                            }
+                          }}
+                          placeholder="Type or select brand..."
+                          style={{ paddingRight: '32px' }}
+                          autoComplete="off"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsBrandDropdownOpen((prev) => !prev);
+                            brandInputRef.current?.focus();
+                          }}
                           style={{
-                            padding: '10px 12px',
-                            background: '#faf5ff',
-                            borderBottom: '1px solid #ede4f5',
+                            position: 'absolute',
+                            right: '8px',
+                            top: '50%',
+                            transform: 'translateY(-50%)',
+                            background: 'transparent',
+                            border: 'none',
                             cursor: 'pointer',
+                            padding: '4px',
+                            color: 'var(--text-muted, #78716c)',
                             display: 'flex',
                             alignItems: 'center',
-                            justifyContent: 'space-between',
-                            gap: '8px',
-                            color: 'var(--purple-brand, #7c3aed)',
-                            fontWeight: 600,
-                            fontSize: '12.5px',
-                            transition: 'background 0.15s ease'
+                            justifyContent: 'center'
                           }}
-                          onMouseEnter={(e) => (e.currentTarget.style.background = '#f3e8ff')}
-                          onMouseLeave={(e) => (e.currentTarget.style.background = '#faf5ff')}
+                          title="Toggle brand suggestions"
                         >
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', overflow: 'hidden' }}>
-                            <PlusIcon className="w-3.5 h-3.5" style={{ flexShrink: 0 }} />
-                            <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                              Add <strong>"{brandInput.trim()}"</strong>
-                            </span>
-                          </div>
-                          <span
+                          <ChevronDownIcon
+                            className="w-4 h-4"
                             style={{
-                              fontSize: '10px',
-                              background: 'var(--purple-brand, #7c3aed)',
-                              color: '#fff',
-                              padding: '2px 7px',
-                              borderRadius: '6px',
-                              fontWeight: 600,
-                              flexShrink: 0
+                              transform: isBrandDropdownOpen ? 'rotate(180deg)' : 'none',
+                              transition: 'transform 0.2s ease'
                             }}
-                          >
-                            {isCreatingBrand ? 'Saving...' : 'New Brand'}
-                          </span>
-                        </div>
-                      )}
+                          />
+                        </button>
+                      </div>
 
-                      {/* Filtered Brands List */}
-                      {filteredBrands.length > 0 ? (
-                        filteredBrands.map((b) => {
-                          const isSelected = b.name && b.name.toLowerCase() === (brand || '').toLowerCase();
-                          return (
+                      {/* Dropdown Suggestions List */}
+                      {isBrandDropdownOpen && (
+                        <div
+                          style={{
+                            position: 'absolute',
+                            top: 'calc(100% + 4px)',
+                            left: 0,
+                            right: 0,
+                            minWidth: '220px',
+                            maxHeight: '220px',
+                            overflowY: 'auto',
+                            background: '#ffffff',
+                            border: '1px solid #dfd8e6',
+                            borderRadius: '10px',
+                            boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.15), 0 8px 10px -6px rgba(0, 0, 0, 0.1)',
+                            zIndex: 100
+                          }}
+                        >
+                          {showAddBrandSuggestion && (
                             <div
-                              key={b.autoid || b.syskey || b.name}
-                              onClick={() => {
-                                setBrand(b.name);
-                                setBrandInput(b.name);
-                                setBrandSyskey(b.syskey || '');
-                                setIsBrandDropdownOpen(false);
-                                setBrandFeedback(null);
-                              }}
+                              className="brand-suggestion-add-item"
+                              onClick={() => handleCreateBrand(brandInput)}
                               style={{
-                                padding: '8px 12px',
+                                padding: '10px 12px',
+                                background: '#faf5ff',
+                                borderBottom: '1px solid #ede4f5',
                                 cursor: 'pointer',
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: 'space-between',
-                                fontSize: '13px',
-                                background: isSelected ? '#f5f0fa' : 'transparent',
-                                color: isSelected ? 'var(--purple-brand, #7c3aed)' : 'var(--text-main, #1c1917)',
-                                fontWeight: isSelected ? 600 : 400
+                                gap: '8px',
+                                color: 'var(--purple-brand, #7c3aed)',
+                                fontWeight: 600,
+                                fontSize: '12.5px',
+                                transition: 'background 0.15s ease'
                               }}
-                              onMouseEnter={(e) => {
-                                if (!isSelected) e.currentTarget.style.background = '#f9f7fa';
-                              }}
-                              onMouseLeave={(e) => {
-                                if (!isSelected) e.currentTarget.style.background = 'transparent';
-                              }}
+                              onMouseEnter={(e) => (e.currentTarget.style.background = '#f3e8ff')}
+                              onMouseLeave={(e) => (e.currentTarget.style.background = '#faf5ff')}
                             >
-                              <span>{b.name}</span>
-                              {isSelected && (
-                                <CheckIcon className="w-3.5 h-3.5" style={{ color: 'var(--purple-brand)' }} />
-                              )}
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', overflow: 'hidden' }}>
+                                <PlusIcon className="w-3.5 h-3.5" style={{ flexShrink: 0 }} />
+                                <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                  Add <strong>"{brandInput.trim()}"</strong>
+                                </span>
+                              </div>
+                              <span
+                                style={{
+                                  fontSize: '10px',
+                                  background: 'var(--purple-brand, #7c3aed)',
+                                  color: '#fff',
+                                  padding: '2px 7px',
+                                  borderRadius: '6px',
+                                  fontWeight: 600,
+                                  flexShrink: 0
+                                }}
+                              >
+                                {isCreatingBrand ? 'Saving...' : 'New Brand'}
+                              </span>
                             </div>
-                          );
-                        })
-                      ) : (
-                        !showAddBrandSuggestion && (
-                          <div
-                            style={{
-                              padding: '12px',
-                              textAlign: 'center',
-                              color: 'var(--text-muted, #78716c)',
-                              fontSize: '12px'
-                            }}
-                          >
-                            {brandsLoading ? 'Loading brands...' : 'No brands available'}
-                          </div>
-                        )
+                          )}
+
+                          {filteredBrands.length > 0 ? (
+                            filteredBrands.map((b) => {
+                              const isSelected = b.name && b.name.toLowerCase() === (brand || '').toLowerCase();
+                              return (
+                                <div
+                                  key={b.autoid || b.syskey || b.name}
+                                  onClick={() => {
+                                    setBrand(b.name);
+                                    setBrandInput(b.name);
+                                    setBrandSyskey(b.syskey || '');
+                                    setIsBrandDropdownOpen(false);
+                                    setBrandFeedback(null);
+                                  }}
+                                  style={{
+                                    padding: '8px 12px',
+                                    cursor: 'pointer',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'space-between',
+                                    fontSize: '13px',
+                                    background: isSelected ? '#f5f0fa' : 'transparent',
+                                    color: isSelected ? 'var(--purple-brand, #7c3aed)' : 'var(--text-main, #1c1917)',
+                                    fontWeight: isSelected ? 600 : 400
+                                  }}
+                                  onMouseEnter={(e) => {
+                                    if (!isSelected) e.currentTarget.style.background = '#f9f7fa';
+                                  }}
+                                  onMouseLeave={(e) => {
+                                    if (!isSelected) e.currentTarget.style.background = 'transparent';
+                                  }}
+                                >
+                                  <span>{b.name}</span>
+                                  {isSelected && (
+                                    <CheckIcon className="w-3.5 h-3.5" style={{ color: 'var(--purple-brand)' }} />
+                                  )}
+                                </div>
+                              );
+                            })
+                          ) : (
+                            !showAddBrandSuggestion && (
+                              <div
+                                style={{
+                                  padding: '12px',
+                                  textAlign: 'center',
+                                  color: 'var(--text-muted, #78716c)',
+                                  fontSize: '12px'
+                                }}
+                              >
+                                {brandsLoading ? 'Loading brands...' : 'No brands available'}
+                              </div>
+                            )
+                          )}
+                        </div>
+                      )}
+
+                      {brandFeedback && (
+                        <div
+                          style={{
+                            fontSize: '11px',
+                            marginTop: '4px',
+                            color:
+                              brandFeedback.type === 'error'
+                                ? 'var(--red-alert, #ef4444)'
+                                : brandFeedback.type === 'success'
+                                ? '#16a34a'
+                                : 'var(--purple-brand, #7c3aed)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '4px'
+                          }}
+                        >
+                          <span>
+                            {brandFeedback.type === 'success' ? '✓' : brandFeedback.type === 'error' ? '⚠️' : 'ℹ️'}
+                          </span>
+                          <span>{brandFeedback.message}</span>
+                        </div>
                       )}
                     </div>
-                  )}
 
-                  {/* Feedback Message */}
-                  {brandFeedback && (
-                    <div
-                      style={{
-                        fontSize: '11px',
-                        marginTop: '4px',
-                        color:
-                          brandFeedback.type === 'error'
-                            ? 'var(--red-alert, #ef4444)'
-                            : brandFeedback.type === 'success'
-                            ? '#16a34a'
-                            : 'var(--purple-brand, #7c3aed)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '4px'
-                      }}
-                    >
-                      <span>
-                        {brandFeedback.type === 'success' ? '✓' : brandFeedback.type === 'error' ? '⚠️' : 'ℹ️'}
-                      </span>
-                      <span>{brandFeedback.message}</span>
-                    </div>
-                  )}
-                </div>
-
-                <div className="pos-form-group" style={{ marginBottom: 0 }}>
-                  <label className="pos-label">Gender</label>
-                  <div className="pos-select-wrapper">
-                    <select
-                      className="pos-select"
-                      value={gender}
-                      onChange={(e) => setGender(e.target.value)}
-                    >
-                      {GENDERS.map((g) => (
-                        <option key={g} value={g}>{g}</option>
-                      ))}
-                    </select>
-                    <div className="pos-select-icon">
-                      <ChevronDownIcon className="w-4 h-4" />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="pos-form-group" style={{ marginBottom: 0 }}>
-                  <label className="pos-label">Type</label>
-                  <div className="pos-select-wrapper">
-                    <select
-                      className="pos-select"
-                      value={concentration}
-                      onChange={(e) => setConcentration(e.target.value)}
-                    >
-                      {CONCENTRATIONS.map((conc) => (
-                        <option
-                          key={typeof conc === 'object' ? conc.value : conc}
-                          value={typeof conc === 'object' ? conc.value : conc}
+                    <div className="pos-form-group" style={{ marginBottom: 0 }}>
+                      <label className="pos-label">Gender</label>
+                      <div className="pos-select-wrapper">
+                        <select
+                          className="pos-select"
+                          value={gender}
+                          onChange={(e) => setGender(e.target.value)}
                         >
-                          {typeof conc === 'object' ? conc.label : conc}
-                        </option>
-                      ))}
-                    </select>
-                    <div className="pos-select-icon">
-                      <ChevronDownIcon className="w-4 h-4" />
+                          {GENDERS.map((g) => (
+                            <option key={g} value={g}>{g}</option>
+                          ))}
+                        </select>
+                        <div className="pos-select-icon">
+                          <ChevronDownIcon className="w-4 h-4" />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="pos-form-group" style={{ marginBottom: 0 }}>
+                      <label className="pos-label">Type</label>
+                      <div className="pos-select-wrapper">
+                        <select
+                          className="pos-select"
+                          value={concentration}
+                          onChange={(e) => setConcentration(e.target.value)}
+                        >
+                          {CONCENTRATIONS.map((conc) => (
+                            <option
+                              key={typeof conc === 'object' ? conc.value : conc}
+                              value={typeof conc === 'object' ? conc.value : conc}
+                            >
+                              {typeof conc === 'object' ? conc.label : conc}
+                            </option>
+                          ))}
+                        </select>
+                        <div className="pos-select-icon">
+                          <ChevronDownIcon className="w-4 h-4" />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="pos-form-group" style={{ marginBottom: 0 }}>
+                      <label className="pos-label">Bottle Size</label>
+                      <div className="pos-select-wrapper">
+                        <select
+                          className="pos-select"
+                          value={size}
+                          onChange={(e) => handleSizeChange(e.target.value)}
+                        >
+                          {SIZES.map((sz) => (
+                            <option key={sz} value={sz}>{sz}</option>
+                          ))}
+                        </select>
+                        <div className="pos-select-icon">
+                          <ChevronDownIcon className="w-4 h-4" />
+                        </div>
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                <div className="pos-form-group" style={{ marginBottom: 0 }}>
-                  <label className="pos-label">
-                    {offeringType === 'decant' ? 'Master Bottle Size' : 'Bottle Size'}
-                  </label>
-                  <div className="pos-select-wrapper">
-                    <select
-                      className="pos-select"
-                      value={size}
-                      onChange={(e) => handleSizeChange(e.target.value)}
-                    >
-                      {SIZES.map((sz) => (
-                        <option key={sz} value={sz}>{sz}</option>
-                      ))}
-                    </select>
-                    <div className="pos-select-icon">
-                      <ChevronDownIcon className="w-4 h-4" />
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Full Size Bottle Pricing & Stock Section */}
-              {offeringType === 'full' && (
-                <div>
+                  {/* Pricing & Stock for Full Size */}
                   <div className="sr-row-pricing">
                     <div className="pos-form-group" style={{ marginBottom: 0 }}>
                       <label className="pos-label">Original Price</label>
@@ -1265,7 +1358,7 @@ const StockRegisterForm = ({
                         value={price}
                         onChange={(e) => setPrice(e.target.value)}
                         placeholder="165"
-                        required={offeringType !== 'decant'}
+                        required
                         style={{ fontWeight: 600 }}
                       />
                     </div>
@@ -1281,7 +1374,7 @@ const StockRegisterForm = ({
                         value={stock}
                         onChange={(e) => setStock(e.target.value)}
                         placeholder="25"
-                        required={offeringType !== 'decant'}
+                        required
                       />
                     </div>
 
@@ -1298,43 +1391,104 @@ const StockRegisterForm = ({
                       />
                     </div>
                   </div>
-                </div>
-              )}
-
-              {/* Decant Only Pricing & Alert Level */}
-              {offeringType === 'decant' && (
-                <div className="sr-row-name-sku" style={{ marginBottom: '16px' }}>
-                  <div className="pos-form-group" style={{ marginBottom: 0 }}>
-                    <label className="pos-label">Master Bottle Cost (Original Price)</label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      className="pos-input"
-                      value={originalPrice}
-                      onChange={(e) => setOriginalPrice(e.target.value)}
-                      placeholder="e.g. 140"
-                      style={{ fontWeight: 600 }}
-                    />
+                </>
+              ) : (
+                /* ================= DECANT SIZE FORM: DROPDOWN OF CURRENT PERFUMES ================= */
+                <>
+                  {/* Dropdown list of current perfumes */}
+                  <div className="pos-form-group" style={{ marginBottom: '16px' }}>
+                    <label className="pos-label" style={{ fontWeight: 700, fontSize: '13px' }}>
+                      Select Fragrance <span style={{ color: 'var(--red-alert)' }}>*</span>
+                    </label>
+                    <div className="pos-select-wrapper">
+                      <select
+                        className="pos-select"
+                        value={decantPerfumeId}
+                        onChange={(e) => handleDecantPerfumeSelect(e.target.value)}
+                        style={{ fontWeight: 600, fontSize: '13.5px' }}
+                        required
+                      >
+                        {catalog.length === 0 ? (
+                          <option value="">No perfumes available in catalog</option>
+                        ) : (
+                          catalog.map((item) => (
+                            <option key={item.id} value={item.id}>
+                              {item.name} ({item.sku || 'No SKU'}) — {item.brand || 'Boutique'} · {item.size || '100 ml'} ({formatNumberValue(item.stock)} in stock)
+                            </option>
+                          ))
+                        )}
+                      </select>
+                      <div className="pos-select-icon">
+                        <ChevronDownIcon className="w-4 h-4" />
+                      </div>
+                    </div>
                   </div>
-                  <div className="pos-form-group" style={{ marginBottom: 0 }}>
-                    <label className="pos-label">Decant Alert Level (Bottles / Batches)</label>
-                    <input
-                      type="number"
-                      min="0"
-                      className="pos-input"
-                      value={reorderLevel}
-                      onChange={(e) => setReorderLevel(e.target.value)}
-                      placeholder="e.g. 2"
-                      required
-                    />
-                  </div>
-                </div>
-              )}
 
-              {/* Decant & Open Bottle Setup (perfume_openbottle & perfume_decantprice) */}
-              {offeringType === 'decant' && (
-                <div className="decant-config-card">
+                  {/* Selected Perfume Info Card */}
+                  {selectedDecantPerfume && (
+                    <div
+                      style={{
+                        background: '#faf7fc',
+                        border: '1px solid #e9e1f0',
+                        borderRadius: '12px',
+                        padding: '14px 16px',
+                        marginBottom: '18px'
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '8px', flexWrap: 'wrap', gap: '8px' }}>
+                        <div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                            <strong style={{ fontSize: '15px', color: 'var(--text-main)' }}>
+                              {selectedDecantPerfume.name}
+                            </strong>
+                            <span style={{ color: 'var(--purple-brand)', fontFamily: 'monospace', fontSize: '12px', fontWeight: 600, background: '#f3e8ff', padding: '2px 8px', borderRadius: '4px' }}>
+                              {selectedDecantPerfume.sku || 'PERF'}
+                            </span>
+                          </div>
+                          <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                            Brand: <strong>{selectedDecantPerfume.brand || '—'}</strong> · Category: {selectedDecantPerfume.category || '—'}
+                          </div>
+                        </div>
+                        <span
+                          className={`stock-tag ${selectedDecantPerfume.stock === 0 ? 'out' : selectedDecantPerfume.stock <= selectedDecantPerfume.reorderLevel ? 'low' : ''}`}
+                          style={{ fontSize: '11px', margin: 0 }}
+                        >
+                          {selectedDecantPerfume.stock === 0
+                            ? 'Out of stock'
+                            : selectedDecantPerfume.stock <= selectedDecantPerfume.reorderLevel
+                            ? `${formatNumberValue(selectedDecantPerfume.stock)} low stock`
+                            : `${formatNumberValue(selectedDecantPerfume.stock)} in stock`}
+                        </span>
+                      </div>
+
+                      <div style={{ display: 'flex', gap: '18px', flexWrap: 'wrap', color: 'var(--text-secondary)', fontSize: '12.5px', borderTop: '1px solid #f0eaf5', paddingTop: '10px' }}>
+                        <span>Bottle Size: <strong>{selectedDecantPerfume.size || `${selectedDecantPerfume.size_ml || 100} ml`}</strong></span>
+                        <span>Concentration: <strong>{selectedDecantPerfume.concentration || selectedDecantPerfume.type || 'EDP'}</strong></span>
+                        {selectedDecantPerfume.gender && <span>Gender: <strong>{selectedDecantPerfume.gender}</strong></span>}
+                        {Number(selectedDecantPerfume.originalPrice) > 0 && (
+                          <span>Original Price: <strong>{formatNumberValue(selectedDecantPerfume.originalPrice)}</strong></span>
+                        )}
+                        <span>Retail Price: <strong>{formatNumberValue(selectedDecantPerfume.price)}</strong></span>
+                      </div>
+
+                      <div style={{ marginTop: '10px', paddingTop: '8px', borderTop: '1px dashed #e9e1f0' }}>
+                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '12.5px', color: 'var(--text-main)', userSelect: 'none' }}>
+                          <input
+                            type="checkbox"
+                            checked={deductSealedBottle}
+                            onChange={(e) => setDeductSealedBottle(e.target.checked)}
+                            style={{ accentColor: 'var(--purple-brand)', width: '15px', height: '15px' }}
+                          />
+                          <span>
+                            Deduct 1 sealed bottle from retail inventory upon opening ({selectedDecantPerfume.stock || 0} → {Math.max(0, (selectedDecantPerfume.stock || 0) - (deductSealedBottle ? 1 : 0))} units)
+                          </span>
+                        </label>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Decant & Open Bottle Setup (perfume_openbottle & perfume_decantprice) */}
+                  <div className="decant-config-card">
                   <div className="decant-config-header">
                     <div className="decant-config-title">
                       <FlaskIcon size={16} />
@@ -1574,7 +1728,8 @@ const StockRegisterForm = ({
                     </div>
                   </div>
                 </div>
-              )}
+              </>
+            )}
 
               {/* Row 4: Olfactory Notes */}
               <div className="pos-form-group" style={{ marginBottom: '16px' }}>
