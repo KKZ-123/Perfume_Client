@@ -127,29 +127,33 @@ export const StockRegisterView = ({ catalog = [], onRestock, onRegisterStock }) 
             <tbody>
               {filteredCatalog.length === 0 ? (
                 <tr>
-                  <td colSpan="9" style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--text-muted)' }}>
-                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
-                      <BoxStockIcon className="w-8 h-8" style={{ color: 'var(--text-muted)', opacity: 0.6 }} />
-                      <div style={{ fontWeight: 600, fontSize: '15px', color: 'var(--text-main)' }}>
+                  <td colSpan="9" style={{ textAlign: 'center', padding: search.trim() ? '36px 20px' : '40px 20px', color: 'var(--text-muted)' }}>
+                    {search.trim() ? (
+                      <div style={{ fontSize: '14px', color: 'var(--text-secondary)', fontWeight: 500 }}>
                         No inventory items found
                       </div>
-                      <div style={{ fontSize: '13px' }}>
-                        {search
-                          ? `No perfumes matching "${search}"`
-                          : filter === 'low'
+                    ) : (
+                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
+                        <BoxStockIcon className="w-8 h-8" style={{ color: 'var(--text-muted)', opacity: 0.6 }} />
+                        <div style={{ fontWeight: 600, fontSize: '15px', color: 'var(--text-main)' }}>
+                          No inventory items found
+                        </div>
+                        <div style={{ fontSize: '13px' }}>
+                          {filter === 'low'
                             ? 'All fragrances are currently above their reorder level.'
                             : 'Your stock register has no registered items yet.'}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenRegisterModal('new')}
+                          className="action-btn-primary"
+                          style={{ marginTop: '6px', fontSize: '12px', padding: '6px 16px' }}
+                        >
+                          <PlusIcon className="w-3.5 h-3.5" />
+                          <span>Register First Fragrance</span>
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => handleOpenRegisterModal('new')}
-                        className="action-btn-primary"
-                        style={{ marginTop: '6px', fontSize: '12px', padding: '6px 16px' }}
-                      >
-                        <PlusIcon className="w-3.5 h-3.5" />
-                        <span>Register First Fragrance</span>
-                      </button>
-                    </div>
+                    )}
                   </td>
                 </tr>
               ) : (
