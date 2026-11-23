@@ -489,7 +489,7 @@ export default function App() {
         gender: stockData.gender || 'Male',
         status: stockData.status || 'Active',
         notes: stockData.notes?.trim() || 'Signature boutique fragrance',
-        offeringType: stockData.offeringType || (stockData.hasDecant ? 'both' : 'full'),
+        offeringType: stockData.offeringType || (stockData.hasDecant ? 'decant' : 'full'),
         hasDecant: Boolean(stockData.hasDecant),
         openBottle: stockData.openBottle || null,
         decantPrices: stockData.decantPrices || []

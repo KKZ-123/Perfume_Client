@@ -265,7 +265,7 @@ const StockRegisterForm = ({
     }
   };
 
-  // Offering Type: 'full' (Full Size Bottle) | 'decant' (Decant Size) | 'both' (Full Size & Decant)
+  // Offering Type: 'full' (Full Size Bottle) | 'decant' (Decant Size)
   const [offeringType, setOfferingType] = useState('full');
 
   // New Fragrance Form State
@@ -445,7 +445,7 @@ const StockRegisterForm = ({
       let stockNum = 0;
 
       // Full bottle validation
-      if (offeringType === 'full' || offeringType === 'both') {
+      if (offeringType === 'full') {
         priceNum = parseFloat(price);
         if (isNaN(priceNum) || priceNum < 0) {
           setError('Please enter a valid retail price for full size bottle.');
@@ -468,12 +468,12 @@ const StockRegisterForm = ({
         return;
       }
 
-      // Decant validation (if decant or both)
+      // Decant validation (if decant)
       let parsedInitialMl = 0;
       let parsedBalanceMl = 0;
       let finalOpenBottleCode = '';
 
-      if (offeringType === 'decant' || offeringType === 'both') {
+      if (offeringType === 'decant') {
         finalOpenBottleCode = openBottleCode.trim() || `${(sku.trim() || generateSuggestedSku(name, concentration, size))}-OB001`;
         if (!finalOpenBottleCode) {
           setError('Open bottle code is required for decant tracking.');
@@ -563,7 +563,7 @@ const StockRegisterForm = ({
         const typeVal = typeof concentration === 'object' ? concentration.value : (concentration || 'EDP');
         const statusVal = status || 'Active';
 
-        const hasDecant = offeringType === 'decant' || offeringType === 'both';
+        const hasDecant = offeringType === 'decant';
         const openBottleData = hasDecant ? {
           code: finalOpenBottleCode,
           initial_ml: parsedInitialMl,
@@ -662,7 +662,7 @@ const StockRegisterForm = ({
         const typeVal = typeof concentration === 'object' ? concentration.value : (concentration || 'EDP');
         const statusVal = status || 'Active';
 
-        const hasDecant = offeringType === 'decant' || offeringType === 'both';
+        const hasDecant = offeringType === 'decant';
         const openBottleData = hasDecant ? {
           code: finalOpenBottleCode || `${finalSku}-OB001`,
           initial_ml: parsedInitialMl || sizeMl,
@@ -898,24 +898,6 @@ const StockRegisterForm = ({
                     <div className="pill-text">
                       <strong>Decant Size</strong>
                       <small>Open bottle & by-ml portions</small>
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    className={`offering-pill ${offeringType === 'both' ? 'active' : ''}`}
-                    onClick={() => {
-                      setOfferingType('both');
-                      setError('');
-                      if (!openBottleCode) {
-                        const base = sku.trim() || generateSuggestedSku(name, concentration, size);
-                        setOpenBottleCode(`${base}-OB001`);
-                      }
-                    }}
-                  >
-                    <span className="pill-icon">✨</span>
-                    <div className="pill-text">
-                      <strong>Full Size & Decant</strong>
-                      <small>Sealed units + decant counter</small>
                     </div>
                   </button>
                 </div>
@@ -1254,13 +1236,8 @@ const StockRegisterForm = ({
               </div>
 
               {/* Full Size Bottle Pricing & Stock Section */}
-              {(offeringType === 'full' || offeringType === 'both') && (
+              {offeringType === 'full' && (
                 <div>
-                  {offeringType === 'both' && (
-                    <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '8px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                      Full Size Sealed Inventory
-                    </div>
-                  )}
                   <div className="sr-row-pricing">
                     <div className="pos-form-group" style={{ marginBottom: 0 }}>
                       <label className="pos-label">Original Price</label>
@@ -1356,7 +1333,7 @@ const StockRegisterForm = ({
               )}
 
               {/* Decant & Open Bottle Setup (perfume_openbottle & perfume_decantprice) */}
-              {(offeringType === 'decant' || offeringType === 'both') && (
+              {offeringType === 'decant' && (
                 <div className="decant-config-card">
                   <div className="decant-config-header">
                     <div className="decant-config-title">
@@ -1928,9 +1905,7 @@ const StockRegisterForm = ({
                   : mode === 'new'
                   ? offeringType === 'decant'
                     ? 'Save Decant Fragrance'
-                    : offeringType === 'both'
-                    ? 'Save Full Size & Decant'
-                    : 'Save Fragrance'
+                    : 'Save Full Size Fragrance'
                   : restockAction === 'decant'
                   ? 'Confirm Open Bottle'
                   : `Confirm Restock (+${restockQty} units)`}
