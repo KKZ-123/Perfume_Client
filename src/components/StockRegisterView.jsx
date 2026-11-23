@@ -177,9 +177,22 @@ export const StockRegisterView = ({ catalog = [], onRestock, onRegisterStock }) 
                                 {item.gender}
                               </span>
                             )}
+                            {item.hasDecant && (
+                              <span 
+                                style={{ fontSize: '10.5px', padding: '1px 6px', borderRadius: '4px', background: '#ecfdf5', color: '#047857', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '3px' }}
+                                title={`Decant open bottle: ${item.openBottle?.code || 'Active'} · ${item.openBottle?.balance_ml ?? item.size_ml} ml available`}
+                              >
+                                <span>🧪 Decant ({item.openBottle?.balance_ml ?? item.size_ml} ml)</span>
+                              </span>
+                            )}
                           </div>
                           {item.notes && (
                             <div style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>{item.notes}</div>
+                          )}
+                          {item.hasDecant && Array.isArray(item.decantPrices) && item.decantPrices.length > 0 && (
+                            <div style={{ fontSize: '11px', color: 'var(--purple-brand)', marginTop: '2px', fontWeight: 500 }}>
+                              Decant portions: {item.decantPrices.map(d => `${d.size_ml}ml`).join(' · ')}
+                            </div>
                           )}
                         </div>
                       </td>

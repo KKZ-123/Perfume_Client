@@ -442,17 +442,28 @@ export default function App() {
       const addedQty = parseInt(stockData.stock, 10) || 0;
       setCatalog(prev => prev.map(item => {
         if (item.id === stockData.existingId) {
+          const updatedStock = stockData.isOpenBottleOnly 
+            ? Math.max(0, item.stock - (stockData.deductSealedUnit ? 1 : 0))
+            : item.stock + addedQty;
+          
           return {
             ...item,
-            stock: item.stock + addedQty,
+            stock: updatedStock,
             originalPrice: stockData.originalPrice !== undefined && stockData.originalPrice !== '' ? parseFloat(stockData.originalPrice) : item.originalPrice,
             price: stockData.price !== undefined && stockData.price !== '' ? parseFloat(stockData.price) : item.price,
-            reorderLevel: stockData.reorderLevel !== undefined && stockData.reorderLevel !== '' ? parseInt(stockData.reorderLevel, 10) : item.reorderLevel
+            reorderLevel: stockData.reorderLevel !== undefined && stockData.reorderLevel !== '' ? parseInt(stockData.reorderLevel, 10) : item.reorderLevel,
+            hasDecant: stockData.hasDecant !== undefined ? stockData.hasDecant : item.hasDecant,
+            openBottle: stockData.openBottle !== undefined ? stockData.openBottle : item.openBottle,
+            decantPrices: stockData.decantPrices !== undefined ? stockData.decantPrices : item.decantPrices
           };
         }
         return item;
       }));
-      showToast(`Stock updated: +${addedQty} units added to ${stockData.name}!`);
+      if (stockData.isOpenBottleOnly) {
+        showToast(`Opened bottle ${stockData.openBottle?.code || ''} for decanting (${stockData.openBottle?.initial_ml || 100} ml)!`);
+      } else {
+        showToast(`Stock updated: +${addedQty} units added to ${stockData.name}!`);
+      }
     } else {
       const newId = stockData.id || `perf-${Date.now()}`;
       const newItem = {
@@ -477,10 +488,15 @@ export default function App() {
         category: stockData.category || 'Woody / Oriental',
         gender: stockData.gender || 'Male',
         status: stockData.status || 'Active',
-        notes: stockData.notes?.trim() || 'Signature boutique fragrance'
+        notes: stockData.notes?.trim() || 'Signature boutique fragrance',
+        offeringType: stockData.offeringType || (stockData.hasDecant ? 'both' : 'full'),
+        hasDecant: Boolean(stockData.hasDecant),
+        openBottle: stockData.openBottle || null,
+        decantPrices: stockData.decantPrices || []
       };
       setCatalog(prev => [newItem, ...prev]);
-      showToast(`Registered "${newItem.name}" (${newItem.stock} units) into stock catalog!`);
+      const decantNote = newItem.hasDecant ? ' + Decant configured' : '';
+      showToast(`Registered "${newItem.name}" (${newItem.stock} units${decantNote}) into stock catalog!`);
     }
   };
 

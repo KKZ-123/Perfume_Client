@@ -3801,3 +3801,171 @@ svg,
 .spin-animation {
   animation: spinAnimation 0.8s linear infinite;
 }
+
+/* ==========================================================================
+   Offering Type Selector (Full Bottle / Decant / Both)
+   ========================================================================== */
+.offering-type-selector {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+@media (max-width: 640px) {
+  .offering-type-selector {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+}
+
+.offering-pill {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  background: #fbf9fc;
+  border: 1.5px solid #ebe4f2;
+  border-radius: 12px;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.2s ease;
+}
+
+.offering-pill:hover {
+  background: #f5f0fa;
+  border-color: #d8cde3;
+}
+
+.offering-pill.active {
+  background: #f5eef8;
+  border-color: var(--purple-brand, #4a154b);
+  box-shadow: 0 0 0 2px rgba(74, 21, 75, 0.12);
+}
+
+.offering-pill .pill-icon {
+  font-size: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.offering-pill .pill-text {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.offering-pill .pill-text strong {
+  font-size: 13px;
+  color: var(--text-main, #191020);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.offering-pill .pill-text small {
+  font-size: 11px;
+  color: var(--text-secondary, #70647c);
+  margin-top: 1px;
+  white-space: nowrap;
+}
+
+.offering-pill.active .pill-text strong {
+  color: var(--purple-brand, #4a154b);
+}
+
+/* Decant Section Card */
+.decant-config-card {
+  background: #faf7fc;
+  border: 1px solid #e5dcee;
+  border-radius: 14px;
+  padding: 16px 18px;
+  margin-bottom: 20px;
+}
+
+.decant-config-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px dashed #dfd4e8;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.decant-config-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--purple-brand, #4a154b);
+}
+
+.decant-tier-table-wrapper {
+  overflow-x: auto;
+  border-radius: 10px;
+  border: 1px solid #ebe4f2;
+  background: #ffffff;
+  margin-top: 10px;
+}
+
+.decant-tier-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.decant-tier-table th {
+  background: #f7f3fa;
+  padding: 8px 10px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  text-align: left;
+  border-bottom: 1px solid #ebe4f2;
+}
+
+.decant-tier-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid #f2edf6;
+  vertical-align: middle;
+}
+
+.decant-tier-table tr:last-child td {
+  border-bottom: none;
+}
+
+.decant-preset-chip {
+  padding: 3px 9px;
+  background: #ffffff;
+  border: 1px solid #d8cde3;
+  border-radius: 14px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--purple-brand);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.decant-preset-chip:hover {
+  background: var(--purple-brand);
+  color: #ffffff;
+  border-color: var(--purple-brand);
+}
+
+.decant-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: #ede9fe;
+  color: var(--purple-brand);
+}

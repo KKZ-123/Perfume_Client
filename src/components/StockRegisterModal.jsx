@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { CloseIcon, PlusIcon, BoxStockIcon, RefreshIcon, ChevronDownIcon, CheckIcon } from './Icons';
+import { CloseIcon, PlusIcon, BoxStockIcon, RefreshIcon, ChevronDownIcon, CheckIcon, TrashIcon, FlaskIcon } from './Icons';
 import { API_BASE_URL, API_ENDPOINTS, apiFetch, getAccessToken } from '../config/api';
 
 // Categories list matching luxury perfumery standards
@@ -265,6 +265,9 @@ const StockRegisterForm = ({
     }
   };
 
+  // Offering Type: 'full' (Full Size Bottle) | 'decant' (Decant Size) | 'both' (Full Size & Decant)
+  const [offeringType, setOfferingType] = useState('full');
+
   // New Fragrance Form State
   const [name, setName] = useState('');
   const [sku, setSku] = useState('');
@@ -281,15 +284,96 @@ const StockRegisterForm = ({
   const [batchCode, setBatchCode] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Open Bottle (perfume_openbottle) Form State
+  const [openBottleCode, setOpenBottleCode] = useState('');
+  const [initialMl, setInitialMl] = useState('100');
+  const [balanceMl, setBalanceMl] = useState('100');
+  const [openedDate, setOpenedDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [openBottleStatus, setOpenBottleStatus] = useState('OPENED');
+  const [hasUserEditedOpenBottleCode, setHasUserEditedOpenBottleCode] = useState(false);
+
+  // Decant Sizes (perfume_decantprice) Form State
+  const [decantSizes, setDecantSizes] = useState([
+    { id: 'ds-5', size_ml: 5, sell_price: '', container_cost: 0, status: 'ACTIVE' },
+    { id: 'ds-10', size_ml: 10, sell_price: '', container_cost: 0, status: 'ACTIVE' }
+  ]);
+
+  const DECANT_PRESETS = [2, 5, 10, 15, 20, 30];
+
+  const handleAddPresetDecant = (ml) => {
+    setError('');
+    if (decantSizes.some((d) => parseFloat(d.size_ml) === ml)) {
+      return;
+    }
+    const newTier = {
+      id: `ds-${ml}-${Date.now()}`,
+      size_ml: ml,
+      sell_price: '',
+      container_cost: 0,
+      status: 'ACTIVE'
+    };
+    const updated = [...decantSizes, newTier].sort((a, b) => parseFloat(a.size_ml) - parseFloat(b.size_ml));
+    setDecantSizes(updated);
+  };
+
+  const handleAddCustomDecant = () => {
+    const nextSize = decantSizes.length > 0 
+      ? Math.max(...decantSizes.map(d => parseFloat(d.size_ml) || 0)) + 5 
+      : 5;
+    const newTier = {
+      id: `ds-custom-${Date.now()}`,
+      size_ml: nextSize,
+      sell_price: '',
+      container_cost: 0,
+      status: 'ACTIVE'
+    };
+    setDecantSizes(prev => [...prev, newTier]);
+  };
+
+  const handleRemoveDecantTier = (id) => {
+    setDecantSizes(prev => prev.filter(d => d.id !== id));
+  };
+
+  const handleUpdateDecantTier = (id, field, value) => {
+    setDecantSizes(prev => prev.map(d => {
+      if (d.id === id) {
+        return { ...d, [field]: value };
+      }
+      return d;
+    }));
+  };
+
+  const handleAutoOpenBottleCode = () => {
+    const base = sku.trim() || generateSuggestedSku(name, concentration, size);
+    setOpenBottleCode(`${base}-OB001`);
+    setHasUserEditedOpenBottleCode(false);
+  };
+
   // Restock Existing Fragrance Form State
   const defaultItem = initialItem || catalog[0] || null;
   const [selectedItemId, setSelectedItemId] = useState(defaultItem?.id || '');
+  const [restockAction, setRestockAction] = useState('sealed'); // 'sealed' | 'open_bottle'
   const [restockQty, setRestockQty] = useState(10);
   const [restockOriginalPrice, setRestockOriginalPrice] = useState(defaultItem ? String(defaultItem.originalPrice || '') : '');
   const [restockPrice, setRestockPrice] = useState(defaultItem ? String(defaultItem.price || '') : '');
   const [restockReorderLevel, setRestockReorderLevel] = useState(defaultItem ? String(defaultItem.reorderLevel || '') : '');
   const [restockBatch, setRestockBatch] = useState('');
   const [restockNotes, setRestockNotes] = useState('');
+
+  // Restock Open Bottle State
+  const [restockOpenBottleCode, setRestockOpenBottleCode] = useState(defaultItem ? `${defaultItem.sku || 'PERF'}-OB001` : 'OB001');
+  const [restockInitialMl, setRestockInitialMl] = useState(defaultItem?.size_ml || 100);
+  const [restockBalanceMl, setRestockBalanceMl] = useState(defaultItem?.size_ml || 100);
+  const [restockOpenedDate, setRestockOpenedDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [restockDeductSealedUnit, setRestockDeductSealedUnit] = useState(true);
+  const [restockDecantSizes, setRestockDecantSizes] = useState(
+    defaultItem?.decantPrices?.length 
+      ? defaultItem.decantPrices.map((d, i) => ({ ...d, id: `rds-${i}` }))
+      : [
+          { id: 'rds-5', size_ml: 5, sell_price: '', container_cost: 0, status: 'ACTIVE' },
+          { id: 'rds-10', size_ml: 10, sell_price: '', container_cost: 0, status: 'ACTIVE' }
+        ]
+  );
 
   // UI state
   const [error, setError] = useState('');
@@ -302,6 +386,13 @@ const StockRegisterForm = ({
       setRestockOriginalPrice(String(found.originalPrice || ''));
       setRestockPrice(String(found.price || ''));
       setRestockReorderLevel(String(found.reorderLevel || ''));
+      const numMl = found.size_ml || parseFloat(String(found.size || '').replace(/[^0-9.]/g, '')) || 100;
+      setRestockInitialMl(numMl);
+      setRestockBalanceMl(numMl);
+      setRestockOpenBottleCode(`${found.sku || 'PERF'}-OB001`);
+      if (found.decantPrices && found.decantPrices.length > 0) {
+        setRestockDecantSizes(found.decantPrices.map((d, i) => ({ ...d, id: `rds-${i}` })));
+      }
     }
   };
 
@@ -313,6 +404,23 @@ const StockRegisterForm = ({
     setError('');
     const suggested = generateSuggestedSku(name, concentration, size);
     setSku(suggested);
+    if (!hasUserEditedOpenBottleCode) {
+      setOpenBottleCode(`${suggested}-OB001`);
+    }
+  };
+
+  const handleSizeChange = (newSize) => {
+    setSize(newSize);
+    const numMl = parseFloat(String(newSize).replace(/[^0-9.]/g, '')) || 100;
+    setInitialMl(String(numMl));
+    setBalanceMl(String(numMl));
+    if (name.trim()) {
+      const suggestedSku = generateSuggestedSku(name, concentration, newSize);
+      setSku(suggestedSku);
+      if (!hasUserEditedOpenBottleCode) {
+        setOpenBottleCode(`${suggestedSku}-OB001`);
+      }
+    }
   };
 
   const currentSelectedItem = catalog.find(p => p.id === selectedItemId);
@@ -326,27 +434,94 @@ const StockRegisterForm = ({
         setError('Fragrance name is required.');
         return;
       }
-      if (originalPrice !== '') {
-        const origPriceNum = parseFloat(originalPrice);
-        if (isNaN(origPriceNum) || origPriceNum < 0) {
-          setError('Please enter a valid original price.');
+
+      const origPriceNum = originalPrice !== '' ? parseFloat(originalPrice) : 0;
+      if (originalPrice !== '' && (isNaN(origPriceNum) || origPriceNum < 0)) {
+        setError('Please enter a valid original price.');
+        return;
+      }
+
+      let priceNum = 0;
+      let stockNum = 0;
+
+      // Full bottle validation
+      if (offeringType === 'full' || offeringType === 'both') {
+        priceNum = parseFloat(price);
+        if (isNaN(priceNum) || priceNum < 0) {
+          setError('Please enter a valid retail price for full size bottle.');
           return;
         }
+        stockNum = parseInt(stock, 10);
+        if (isNaN(stockNum) || stockNum < 0) {
+          setError('Please enter a valid initial stock quantity.');
+          return;
+        }
+      } else {
+        // Decant only
+        priceNum = price !== '' ? parseFloat(price) : 0;
+        stockNum = stock !== '' ? parseInt(stock, 10) : 0;
       }
-      const priceNum = parseFloat(price);
-      if (isNaN(priceNum) || priceNum < 0) {
-        setError('Please enter a valid retail price.');
-        return;
-      }
-      const stockNum = parseInt(stock, 10);
-      if (isNaN(stockNum) || stockNum < 0) {
-        setError('Please enter a valid stock quantity.');
-        return;
-      }
+
       const reorderNum = parseInt(reorderLevel, 10);
       if (isNaN(reorderNum) || reorderNum < 0) {
         setError('Please enter a valid reorder threshold level.');
         return;
+      }
+
+      // Decant validation (if decant or both)
+      let parsedInitialMl = 0;
+      let parsedBalanceMl = 0;
+      let finalOpenBottleCode = '';
+
+      if (offeringType === 'decant' || offeringType === 'both') {
+        finalOpenBottleCode = openBottleCode.trim() || `${(sku.trim() || generateSuggestedSku(name, concentration, size))}-OB001`;
+        if (!finalOpenBottleCode) {
+          setError('Open bottle code is required for decant tracking.');
+          return;
+        }
+
+        parsedInitialMl = parseFloat(initialMl);
+        if (isNaN(parsedInitialMl) || parsedInitialMl <= 0) {
+          setError('Open bottle initial ml must be greater than 0.');
+          return;
+        }
+
+        parsedBalanceMl = parseFloat(balanceMl);
+        if (isNaN(parsedBalanceMl) || parsedBalanceMl < 0 || parsedBalanceMl > parsedInitialMl) {
+          setError(`Open bottle balance ml must be between 0 and ${parsedInitialMl} ml.`);
+          return;
+        }
+
+        if (decantSizes.length === 0) {
+          setError('Please define at least one decant portion size (e.g. 5 ml, 10 ml).');
+          return;
+        }
+
+        const seenSizes = new Set();
+        for (const tier of decantSizes) {
+          const sMl = parseFloat(tier.size_ml);
+          if (isNaN(sMl) || sMl <= 0) {
+            setError('All decant sizes must be greater than 0 ml.');
+            return;
+          }
+          if (seenSizes.has(sMl)) {
+            setError(`Duplicate decant size: ${sMl} ml appears multiple times.`);
+            return;
+          }
+          seenSizes.add(sMl);
+
+          const sPrice = parseFloat(tier.sell_price);
+          if (isNaN(sPrice) || sPrice < 0) {
+            setError(`Please enter a valid sell price for ${sMl} ml decant.`);
+            return;
+          }
+
+          const sCost = tier.container_cost !== '' ? parseFloat(tier.container_cost) : 0;
+          if (isNaN(sCost) || sCost < 0) {
+            setError(`Please enter a valid container cost for ${sMl} ml decant.`);
+            return;
+          }
+        }
       }
 
       setIsSubmitting(true);
@@ -365,7 +540,6 @@ const StockRegisterForm = ({
             finalBrand = match.name;
             finalBrandSyskey = match.syskey || match.id || '';
           } else {
-            // Auto create via API POST http://localhost:5000/api/brands
             const created = await handleCreateBrand(typedBrand);
             if (created && created.name) {
               finalBrand = created.name;
@@ -385,10 +559,25 @@ const StockRegisterForm = ({
 
         const finalSku = sku.trim() || generateSuggestedSku(name, concentration, size);
         const sizeMl = parseInt(String(size).replace(/[^0-9]/g, ''), 10) || 100;
-        const origPriceNum = originalPrice !== '' ? parseFloat(originalPrice) : 0;
         const genderVal = gender || 'Male';
         const typeVal = typeof concentration === 'object' ? concentration.value : (concentration || 'EDP');
         const statusVal = status || 'Active';
+
+        const hasDecant = offeringType === 'decant' || offeringType === 'both';
+        const openBottleData = hasDecant ? {
+          code: finalOpenBottleCode,
+          initial_ml: parsedInitialMl,
+          balance_ml: parsedBalanceMl,
+          status: openBottleStatus || 'OPENED',
+          opened_date: openedDate || new Date().toISOString().split('T')[0]
+        } : null;
+
+        const decantPricesData = hasDecant ? decantSizes.map(d => ({
+          size_ml: parseFloat(d.size_ml),
+          sell_price: parseFloat(d.sell_price) || 0,
+          container_cost: parseFloat(d.container_cost) || 0,
+          status: d.status || 'ACTIVE'
+        })) : [];
 
         // Prepare payload for POST /api/perfumes
         const payload = {
@@ -401,7 +590,11 @@ const StockRegisterForm = ({
           gender: genderVal,
           original_price: origPriceNum,
           sell_price: priceNum,
-          status: statusVal
+          status: statusVal,
+          offering_type: offeringType,
+          has_decant: hasDecant,
+          open_bottle: openBottleData,
+          decant_prices: decantPricesData
         };
 
         const token = getAuthToken();
@@ -447,7 +640,11 @@ const StockRegisterForm = ({
               reorderLevel: reorderNum,
               status: statusVal,
               notes: notes.trim() || 'Signature boutique fragrance',
-              batchCode: batchCode.trim()
+              batchCode: batchCode.trim(),
+              offeringType,
+              hasDecant,
+              openBottle: openBottleData,
+              decantPrices: decantPricesData
             });
           }
           onClose();
@@ -461,11 +658,25 @@ const StockRegisterForm = ({
         const finalSku = sku.trim() || generateSuggestedSku(name, concentration, size);
         const sizeMl = parseInt(String(size).replace(/[^0-9]/g, ''), 10) || 100;
         const origPriceNum = originalPrice !== '' ? parseFloat(originalPrice) : 0;
-        const priceNum = parseFloat(price) || 0;
-        const stockNum = parseInt(stock, 10) || 0;
         const genderVal = gender || 'Male';
         const typeVal = typeof concentration === 'object' ? concentration.value : (concentration || 'EDP');
         const statusVal = status || 'Active';
+
+        const hasDecant = offeringType === 'decant' || offeringType === 'both';
+        const openBottleData = hasDecant ? {
+          code: finalOpenBottleCode || `${finalSku}-OB001`,
+          initial_ml: parsedInitialMl || sizeMl,
+          balance_ml: parsedBalanceMl || sizeMl,
+          status: openBottleStatus || 'OPENED',
+          opened_date: openedDate || new Date().toISOString().split('T')[0]
+        } : null;
+
+        const decantPricesData = hasDecant ? decantSizes.map(d => ({
+          size_ml: parseFloat(d.size_ml),
+          sell_price: parseFloat(d.sell_price) || 0,
+          container_cost: parseFloat(d.container_cost) || 0,
+          status: d.status || 'ACTIVE'
+        })) : [];
 
         if (onRegisterStock) {
           onRegisterStock({
@@ -491,7 +702,11 @@ const StockRegisterForm = ({
             reorderLevel: reorderNum,
             status: statusVal,
             notes: notes.trim() || 'Signature boutique fragrance',
-            batchCode: batchCode.trim()
+            batchCode: batchCode.trim(),
+            offeringType,
+            hasDecant,
+            openBottle: openBottleData,
+            decantPrices: decantPricesData
           });
         }
         onClose();
@@ -504,26 +719,71 @@ const StockRegisterForm = ({
         setError('Please select a fragrance to restock.');
         return;
       }
-      const addQty = parseInt(restockQty, 10);
-      if (isNaN(addQty) || addQty <= 0) {
-        setError('Please enter a valid quantity of units to add (minimum 1).');
-        return;
-      }
 
-      if (onRegisterStock) {
-        onRegisterStock({
-          isExisting: true,
-          existingId: currentSelectedItem.id,
-          name: currentSelectedItem.name,
-          stock: addQty,
-          originalPrice: restockOriginalPrice !== '' ? parseFloat(restockOriginalPrice) : currentSelectedItem.originalPrice,
-          price: restockPrice !== '' ? parseFloat(restockPrice) : currentSelectedItem.price,
-          reorderLevel: restockReorderLevel !== '' ? parseInt(restockReorderLevel, 10) : currentSelectedItem.reorderLevel,
-          batchCode: restockBatch.trim(),
-          notes: restockNotes.trim()
-        });
+      if (restockAction === 'open_bottle') {
+        // Open bottle for decanting from existing stock
+        const parsedInitMl = parseFloat(restockInitialMl);
+        if (isNaN(parsedInitMl) || parsedInitMl <= 0) {
+          setError('Open bottle initial volume must be greater than 0 ml.');
+          return;
+        }
+        const parsedBalMl = parseFloat(restockBalanceMl);
+        if (isNaN(parsedBalMl) || parsedBalMl < 0 || parsedBalMl > parsedInitMl) {
+          setError(`Open bottle balance must be between 0 and ${parsedInitMl} ml.`);
+          return;
+        }
+
+        const openBottleData = {
+          code: restockOpenBottleCode.trim() || `${currentSelectedItem.sku || 'PERF'}-OB001`,
+          initial_ml: parsedInitMl,
+          balance_ml: parsedBalMl,
+          status: 'OPENED',
+          opened_date: restockOpenedDate || new Date().toISOString().split('T')[0]
+        };
+
+        const decantPricesData = restockDecantSizes.map(d => ({
+          size_ml: parseFloat(d.size_ml),
+          sell_price: parseFloat(d.sell_price) || 0,
+          container_cost: parseFloat(d.container_cost) || 0,
+          status: d.status || 'ACTIVE'
+        }));
+
+        if (onRegisterStock) {
+          onRegisterStock({
+            isExisting: true,
+            isOpenBottleOnly: true,
+            existingId: currentSelectedItem.id,
+            name: currentSelectedItem.name,
+            deductSealedUnit: restockDeductSealedUnit,
+            hasDecant: true,
+            openBottle: openBottleData,
+            decantPrices: decantPricesData
+          });
+        }
+        onClose();
+      } else {
+        // Standard sealed bottle restock
+        const addQty = parseInt(restockQty, 10);
+        if (isNaN(addQty) || addQty <= 0) {
+          setError('Please enter a valid quantity of units to add (minimum 1).');
+          return;
+        }
+
+        if (onRegisterStock) {
+          onRegisterStock({
+            isExisting: true,
+            existingId: currentSelectedItem.id,
+            name: currentSelectedItem.name,
+            stock: addQty,
+            originalPrice: restockOriginalPrice !== '' ? parseFloat(restockOriginalPrice) : currentSelectedItem.originalPrice,
+            price: restockPrice !== '' ? parseFloat(restockPrice) : currentSelectedItem.price,
+            reorderLevel: restockReorderLevel !== '' ? parseInt(restockReorderLevel, 10) : currentSelectedItem.reorderLevel,
+            batchCode: restockBatch.trim(),
+            notes: restockNotes.trim()
+          });
+        }
+        onClose();
       }
-      onClose();
     }
   };
 
@@ -541,7 +801,7 @@ const StockRegisterForm = ({
       <div 
         className="modal-card stock-register-modal-card" 
         onClick={(e) => e.stopPropagation()}
-        style={{ maxWidth: '640px', width: '92%', maxHeight: '92vh', overflowY: 'auto' }}
+        style={{ maxWidth: '720px', width: '92%', maxHeight: '92vh', overflowY: 'auto' }}
       >
         {/* Header */}
         <div className="modal-header">
@@ -602,6 +862,65 @@ const StockRegisterForm = ({
           {mode === 'new' ? (
             /* ================= MODE: NEW FRAGRANCE PRODUCT ================= */
             <>
+              {/* Offering Type Selector (Full Bottle / Decant / Both) */}
+              <div className="pos-form-group" style={{ marginBottom: '18px' }}>
+                <label className="pos-label" style={{ marginBottom: '8px', fontSize: '12.5px', fontWeight: 700 }}>
+                  Product Offering Type
+                </label>
+                <div className="offering-type-selector">
+                  <button
+                    type="button"
+                    className={`offering-pill ${offeringType === 'full' ? 'active' : ''}`}
+                    onClick={() => {
+                      setOfferingType('full');
+                      setError('');
+                    }}
+                  >
+                    <span className="pill-icon">🧴</span>
+                    <div className="pill-text">
+                      <strong>Full Size Bottle</strong>
+                      <small>Sealed retail stock only</small>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    className={`offering-pill ${offeringType === 'decant' ? 'active' : ''}`}
+                    onClick={() => {
+                      setOfferingType('decant');
+                      setError('');
+                      if (!openBottleCode) {
+                        const base = sku.trim() || generateSuggestedSku(name, concentration, size);
+                        setOpenBottleCode(`${base}-OB001`);
+                      }
+                    }}
+                  >
+                    <span className="pill-icon">🧪</span>
+                    <div className="pill-text">
+                      <strong>Decant Size</strong>
+                      <small>Open bottle & by-ml portions</small>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    className={`offering-pill ${offeringType === 'both' ? 'active' : ''}`}
+                    onClick={() => {
+                      setOfferingType('both');
+                      setError('');
+                      if (!openBottleCode) {
+                        const base = sku.trim() || generateSuggestedSku(name, concentration, size);
+                        setOpenBottleCode(`${base}-OB001`);
+                      }
+                    }}
+                  >
+                    <span className="pill-icon">✨</span>
+                    <div className="pill-text">
+                      <strong>Full Size & Decant</strong>
+                      <small>Sealed units + decant counter</small>
+                    </div>
+                  </button>
+                </div>
+              </div>
+
               {/* Row 1: Fragrance Name & SKU */}
               <div className="sr-row-name-sku">
                 <div className="pos-form-group" style={{ marginBottom: 0 }}>
@@ -914,12 +1233,14 @@ const StockRegisterForm = ({
                 </div>
 
                 <div className="pos-form-group" style={{ marginBottom: 0 }}>
-                  <label className="pos-label">Bottle Size</label>
+                  <label className="pos-label">
+                    {offeringType === 'decant' ? 'Master Bottle Size' : 'Bottle Size'}
+                  </label>
                   <div className="pos-select-wrapper">
                     <select
                       className="pos-select"
                       value={size}
-                      onChange={(e) => setSize(e.target.value)}
+                      onChange={(e) => handleSizeChange(e.target.value)}
                     >
                       {SIZES.map((sz) => (
                         <option key={sz} value={sz}>{sz}</option>
@@ -932,71 +1253,351 @@ const StockRegisterForm = ({
                 </div>
               </div>
 
-              {/* Row 3: Original Price, Retail Price, Initial Stock, Reorder Level */}
-              <div className="sr-row-pricing">
-                <div className="pos-form-group" style={{ marginBottom: 0 }}>
-                  <label className="pos-label">
-                    Original Price
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    className="pos-input"
-                    value={originalPrice}
-                    onChange={(e) => setOriginalPrice(e.target.value)}
-                    placeholder="140"
-                    style={{ fontWeight: 600 }}
-                  />
-                </div>
+              {/* Full Size Bottle Pricing & Stock Section */}
+              {(offeringType === 'full' || offeringType === 'both') && (
+                <div>
+                  {offeringType === 'both' && (
+                    <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '8px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                      Full Size Sealed Inventory
+                    </div>
+                  )}
+                  <div className="sr-row-pricing">
+                    <div className="pos-form-group" style={{ marginBottom: 0 }}>
+                      <label className="pos-label">Original Price</label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        className="pos-input"
+                        value={originalPrice}
+                        onChange={(e) => setOriginalPrice(e.target.value)}
+                        placeholder="140"
+                        style={{ fontWeight: 600 }}
+                      />
+                    </div>
 
-                <div className="pos-form-group" style={{ marginBottom: 0 }}>
-                  <label className="pos-label">
-                    Retail Price <span style={{ color: 'var(--red-alert)' }}>*</span>
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    className="pos-input"
-                    value={price}
-                    onChange={(e) => setPrice(e.target.value)}
-                    placeholder="165"
-                    required
-                    style={{ fontWeight: 600 }}
-                  />
-                </div>
+                    <div className="pos-form-group" style={{ marginBottom: 0 }}>
+                      <label className="pos-label">
+                        Retail Price <span style={{ color: 'var(--red-alert)' }}>*</span>
+                      </label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        className="pos-input"
+                        value={price}
+                        onChange={(e) => setPrice(e.target.value)}
+                        placeholder="165"
+                        required={offeringType !== 'decant'}
+                        style={{ fontWeight: 600 }}
+                      />
+                    </div>
 
-                <div className="pos-form-group" style={{ marginBottom: 0 }}>
-                  <label className="pos-label">
-                    Initial Stock <span style={{ color: 'var(--red-alert)' }}>*</span>
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    className="pos-input"
-                    value={stock}
-                    onChange={(e) => setStock(e.target.value)}
-                    placeholder="25"
-                    required
-                  />
-                </div>
+                    <div className="pos-form-group" style={{ marginBottom: 0 }}>
+                      <label className="pos-label">
+                        Initial Stock <span style={{ color: 'var(--red-alert)' }}>*</span>
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        className="pos-input"
+                        value={stock}
+                        onChange={(e) => setStock(e.target.value)}
+                        placeholder="25"
+                        required={offeringType !== 'decant'}
+                      />
+                    </div>
 
-                <div className="pos-form-group" style={{ marginBottom: 0 }}>
-                  <label className="pos-label">
-                    Reorder Alert Level
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    className="pos-input"
-                    value={reorderLevel}
-                    onChange={(e) => setReorderLevel(e.target.value)}
-                    placeholder="6"
-                    required
-                  />
+                    <div className="pos-form-group" style={{ marginBottom: 0 }}>
+                      <label className="pos-label">Reorder Alert Level</label>
+                      <input
+                        type="number"
+                        min="0"
+                        className="pos-input"
+                        value={reorderLevel}
+                        onChange={(e) => setReorderLevel(e.target.value)}
+                        placeholder="6"
+                        required
+                      />
+                    </div>
+                  </div>
                 </div>
-              </div>
+              )}
+
+              {/* Decant Only Pricing & Alert Level */}
+              {offeringType === 'decant' && (
+                <div className="sr-row-name-sku" style={{ marginBottom: '16px' }}>
+                  <div className="pos-form-group" style={{ marginBottom: 0 }}>
+                    <label className="pos-label">Master Bottle Cost (Original Price)</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      className="pos-input"
+                      value={originalPrice}
+                      onChange={(e) => setOriginalPrice(e.target.value)}
+                      placeholder="e.g. 140"
+                      style={{ fontWeight: 600 }}
+                    />
+                  </div>
+                  <div className="pos-form-group" style={{ marginBottom: 0 }}>
+                    <label className="pos-label">Decant Alert Level (Bottles / Batches)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      className="pos-input"
+                      value={reorderLevel}
+                      onChange={(e) => setReorderLevel(e.target.value)}
+                      placeholder="e.g. 2"
+                      required
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Decant & Open Bottle Setup (perfume_openbottle & perfume_decantprice) */}
+              {(offeringType === 'decant' || offeringType === 'both') && (
+                <div className="decant-config-card">
+                  <div className="decant-config-header">
+                    <div className="decant-config-title">
+                      <FlaskIcon size={16} />
+                      <span>Decant & Open Bottle Setup</span>
+                    </div>
+                    <span className="decant-badge">
+                      perfume_openbottle & perfume_decantprice
+                    </span>
+                  </div>
+
+                  {/* Active Open Bottle Tracking */}
+                  <div style={{ marginBottom: '16px' }}>
+                    <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <span>Active Open Bottle Tracking</span>
+                      <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>(Unsealed tester/flacon)</span>
+                    </div>
+                    
+                    <div className="sr-row-details" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))' }}>
+                      <div className="pos-form-group" style={{ marginBottom: 0 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <label className="pos-label">Bottle Code <span style={{ color: 'var(--red-alert)' }}>*</span></label>
+                          <button
+                            type="button"
+                            onClick={handleAutoOpenBottleCode}
+                            style={{
+                              background: 'transparent',
+                              border: 'none',
+                              color: 'var(--purple-brand)',
+                              fontSize: '11px',
+                              cursor: 'pointer',
+                              padding: 0,
+                              textDecoration: 'underline'
+                            }}
+                            title="Auto-generate open bottle code"
+                          >
+                            Auto
+                          </button>
+                        </div>
+                        <input
+                          type="text"
+                          className="pos-input"
+                          value={openBottleCode}
+                          onChange={(e) => {
+                            setOpenBottleCode(e.target.value);
+                            setHasUserEditedOpenBottleCode(true);
+                          }}
+                          placeholder="e.g. NS-EDP-50-OB001"
+                          style={{ fontFamily: 'monospace', fontWeight: 600, fontSize: '12.5px' }}
+                          required={offeringType !== 'full'}
+                        />
+                      </div>
+
+                      <div className="pos-form-group" style={{ marginBottom: 0 }}>
+                        <label className="pos-label">Initial Volume (ml) <span style={{ color: 'var(--red-alert)' }}>*</span></label>
+                        <input
+                          type="number"
+                          step="0.1"
+                          min="1"
+                          className="pos-input"
+                          value={initialMl}
+                          onChange={(e) => {
+                            const v = e.target.value;
+                            setInitialMl(v);
+                            if (balanceMl === initialMl) setBalanceMl(v);
+                          }}
+                          placeholder="100"
+                          required={offeringType !== 'full'}
+                        />
+                      </div>
+
+                      <div className="pos-form-group" style={{ marginBottom: 0 }}>
+                        <label className="pos-label">Balance (ml) <span style={{ color: 'var(--red-alert)' }}>*</span></label>
+                        <input
+                          type="number"
+                          step="0.1"
+                          min="0"
+                          max={initialMl || 999}
+                          className="pos-input"
+                          value={balanceMl}
+                          onChange={(e) => setBalanceMl(e.target.value)}
+                          placeholder="100"
+                          required={offeringType !== 'full'}
+                        />
+                      </div>
+
+                      <div className="pos-form-group" style={{ marginBottom: 0 }}>
+                        <label className="pos-label">Opened Date</label>
+                        <input
+                          type="date"
+                          className="pos-input"
+                          value={openedDate}
+                          onChange={(e) => setOpenedDate(e.target.value)}
+                          style={{ fontSize: '12.5px' }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Decant Portions Pricing (perfume_decantprice) */}
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '8px' }}>
+                      <label className="pos-label" style={{ margin: 0, fontWeight: 700 }}>
+                        Decant Portion Pricing (By ml) <span style={{ color: 'var(--red-alert)' }}>*</span>
+                      </label>
+                      
+                      {/* Quick Add Preset Chips */}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Quick add:</span>
+                        {DECANT_PRESETS.map((ml) => {
+                          const isAdded = decantSizes.some((d) => parseFloat(d.size_ml) === ml);
+                          return (
+                            <button
+                              key={ml}
+                              type="button"
+                              className={`decant-preset-chip ${isAdded ? 'active' : ''}`}
+                              onClick={() => handleAddPresetDecant(ml)}
+                              style={isAdded ? { opacity: 0.5, cursor: 'default' } : {}}
+                              title={isAdded ? `${ml} ml already added` : `Add ${ml} ml decant tier`}
+                            >
+                              +{ml}ml
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Decant Tiers Table */}
+                    <div className="decant-tier-table-wrapper">
+                      <table className="decant-tier-table">
+                        <thead>
+                          <tr>
+                            <th style={{ width: '22%' }}>Size (ml)</th>
+                            <th style={{ width: '30%' }}>Sell Price</th>
+                            <th style={{ width: '26%' }}>Vial / Label Cost</th>
+                            <th style={{ width: '14%' }}>Status</th>
+                            <th style={{ width: '8%', textAlign: 'center' }}></th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {decantSizes.length === 0 ? (
+                            <tr>
+                              <td colSpan="5" style={{ textAlign: 'center', padding: '16px', color: 'var(--text-muted)' }}>
+                                No decant sizes added. Use quick-add chips above or button below to add sizes.
+                              </td>
+                            </tr>
+                          ) : (
+                            decantSizes.map((tier) => (
+                              <tr key={tier.id}>
+                                <td>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                    <input
+                                      type="number"
+                                      step="0.5"
+                                      min="0.5"
+                                      className="pos-input"
+                                      value={tier.size_ml}
+                                      onChange={(e) => handleUpdateDecantTier(tier.id, 'size_ml', e.target.value)}
+                                      style={{ padding: '5px 8px', fontSize: '13px', fontWeight: 600, width: '70px' }}
+                                      required
+                                    />
+                                    <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>ml</span>
+                                  </div>
+                                </td>
+                                <td>
+                                  <input
+                                    type="number"
+                                    step="0.01"
+                                    min="0"
+                                    className="pos-input"
+                                    value={tier.sell_price}
+                                    onChange={(e) => handleUpdateDecantTier(tier.id, 'sell_price', e.target.value)}
+                                    placeholder="e.g. 15"
+                                    style={{ padding: '5px 8px', fontSize: '13px', fontWeight: 600 }}
+                                    required
+                                  />
+                                </td>
+                                <td>
+                                  <input
+                                    type="number"
+                                    step="0.01"
+                                    min="0"
+                                    className="pos-input"
+                                    value={tier.container_cost}
+                                    onChange={(e) => handleUpdateDecantTier(tier.id, 'container_cost', e.target.value)}
+                                    placeholder="0"
+                                    style={{ padding: '5px 8px', fontSize: '13px' }}
+                                  />
+                                </td>
+                                <td>
+                                  <select
+                                    className="pos-select"
+                                    value={tier.status}
+                                    onChange={(e) => handleUpdateDecantTier(tier.id, 'status', e.target.value)}
+                                    style={{ padding: '5px 6px', fontSize: '12px' }}
+                                  >
+                                    <option value="ACTIVE">Active</option>
+                                    <option value="INACTIVE">Inactive</option>
+                                  </select>
+                                </td>
+                                <td style={{ textAlign: 'center' }}>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemoveDecantTier(tier.id)}
+                                    style={{
+                                      background: 'transparent',
+                                      border: 'none',
+                                      color: 'var(--red-alert)',
+                                      cursor: 'pointer',
+                                      padding: '4px',
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                      opacity: 0.7
+                                    }}
+                                    title="Remove decant size"
+                                  >
+                                    <TrashIcon size={14} />
+                                  </button>
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <div style={{ marginTop: '8px', display: 'flex', justifyContent: 'flex-start' }}>
+                      <button
+                        type="button"
+                        onClick={handleAddCustomDecant}
+                        className="action-btn-outline"
+                        style={{ fontSize: '12px', padding: '4px 12px' }}
+                      >
+                        <PlusIcon size={12} />
+                        <span>Add Decant Size</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {/* Row 4: Olfactory Notes */}
               <div className="pos-form-group" style={{ marginBottom: '16px' }}>
@@ -1009,19 +1610,6 @@ const StockRegisterForm = ({
                   placeholder="e.g. Cardamom, Bourbon Vanilla, Cedarwood, Tonka"
                 />
               </div>
-
-              {/* Row 5: Batch / Lot Code */}
-              {/* <div className="pos-form-group" style={{ marginBottom: '22px' }}>
-                <label className="pos-label">Batch / Lot Code (Optional)</label>
-                <input
-                  type="text"
-                  className="pos-input"
-                  value={batchCode}
-                  onChange={(e) => setBatchCode(e.target.value)}
-                  placeholder="e.g. BATCH-2026-03"
-                  style={{ fontFamily: 'monospace' }}
-                />
-              </div> */}
             </>
           ) : (
             /* ================= MODE: RESTOCK EXISTING FRAGRANCE ================= */
@@ -1094,142 +1682,257 @@ const StockRegisterForm = ({
                 </div>
               )}
 
-              {/* Units to Add with Quick Preset Pills */}
-              <div className="pos-form-group" style={{ marginBottom: '16px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <label className="pos-label">
-                    Units to Add <span style={{ color: 'var(--red-alert)' }}>*</span>
-                  </label>
-                  <div style={{ display: 'flex', gap: '6px', marginBottom: '4px' }}>
-                    {[5, 10, 20, 50].map((num) => (
-                      <button
-                        key={num}
-                        type="button"
-                        onClick={() => setRestockQty(num)}
-                        className={`time-pill ${restockQty === num ? 'active' : ''}`}
-                        style={{ padding: '2px 8px', fontSize: '11px', cursor: 'pointer' }}
-                      >
-                        +{formatNumberValue(num)}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <input
-                  type="number"
-                  min="1"
-                  className="pos-input"
-                  value={restockQty}
-                  onChange={(e) => setRestockQty(Math.max(1, parseInt(e.target.value, 10) || 1))}
-                  required
-                  style={{ fontWeight: 700, fontSize: '15px' }}
-                />
+              {/* Restock Operation Selector: Sealed units vs Open bottle */}
+              <div style={{ display: 'flex', gap: '10px', marginBottom: '16px' }}>
+                <button
+                  type="button"
+                  className={`time-pill ${restockAction === 'sealed' ? 'active' : ''}`}
+                  onClick={() => setRestockAction('sealed')}
+                  style={{ padding: '7px 16px', fontSize: '12.5px', fontWeight: 600 }}
+                >
+                  📦 Restock Sealed Bottles
+                </button>
+                <button
+                  type="button"
+                  className={`time-pill ${restockAction === 'decant' ? 'active' : ''}`}
+                  onClick={() => {
+                    setRestockAction('decant');
+                    if (currentSelectedItem) {
+                      setRestockOpenBottleCode(`${currentSelectedItem.sku || 'PERF'}-OB001`);
+                      const numMl = currentSelectedItem.size_ml || parseFloat(String(currentSelectedItem.size || '').replace(/[^0-9.]/g, '')) || 100;
+                      setRestockInitialMl(numMl);
+                      setRestockBalanceMl(numMl);
+                    }
+                  }}
+                  style={{ padding: '7px 16px', fontSize: '12.5px', fontWeight: 600 }}
+                >
+                  🧪 Open Bottle for Decant
+                </button>
               </div>
 
-              {/* Projected Stock Preview */}
-              {currentSelectedItem && (
-                <div style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  background: '#f6f3fa',
-                  padding: '10px 14px',
-                  borderRadius: '8px',
-                  marginBottom: '16px',
-                  fontSize: '13px'
-                }}>
-                  <span style={{ color: 'var(--text-secondary)' }}>Projected New Stock:</span>
-                  <span style={{ fontWeight: 700, color: 'var(--purple-brand)', fontSize: '15px' }}>
-                    {formatNumberValue(currentSelectedItem.stock)} + {formatNumberValue(restockQty || 0)} = {formatNumberValue((currentSelectedItem.stock || 0) + (parseInt(restockQty, 10) || 0))} units
-                  </span>
+              {restockAction === 'sealed' ? (
+                /* Standard Restock Sealed Bottles */
+                <>
+                  <div className="pos-form-group" style={{ marginBottom: '16px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <label className="pos-label">
+                        Units to Add <span style={{ color: 'var(--red-alert)' }}>*</span>
+                      </label>
+                      <div style={{ display: 'flex', gap: '6px', marginBottom: '4px' }}>
+                        {[5, 10, 20, 50].map((num) => (
+                          <button
+                            key={num}
+                            type="button"
+                            onClick={() => setRestockQty(num)}
+                            className={`time-pill ${restockQty === num ? 'active' : ''}`}
+                            style={{ padding: '2px 8px', fontSize: '11px', cursor: 'pointer' }}
+                          >
+                            +{formatNumberValue(num)}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <input
+                      type="number"
+                      min="1"
+                      className="pos-input"
+                      value={restockQty}
+                      onChange={(e) => setRestockQty(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                      required
+                      style={{ fontWeight: 700, fontSize: '15px' }}
+                    />
+                  </div>
+
+                  {/* Projected Stock Preview */}
+                  {currentSelectedItem && (
+                    <div style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      background: '#f6f3fa',
+                      padding: '10px 14px',
+                      borderRadius: '8px',
+                      marginBottom: '16px',
+                      fontSize: '13px'
+                    }}>
+                      <span style={{ color: 'var(--text-secondary)' }}>Projected New Stock:</span>
+                      <span style={{ fontWeight: 700, color: 'var(--purple-brand)', fontSize: '15px' }}>
+                        {formatNumberValue(currentSelectedItem.stock)} + {formatNumberValue(restockQty || 0)} = {formatNumberValue((currentSelectedItem.stock || 0) + (parseInt(restockQty, 10) || 0))} units
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Price & Reorder Level Update (Optional) */}
+                  <div className="sr-row-pricing">
+                    <div className="pos-form-group" style={{ marginBottom: 0 }}>
+                      <label className="pos-label">Adjust Original Price</label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        className="pos-input"
+                        value={restockOriginalPrice}
+                        onChange={(e) => setRestockOriginalPrice(e.target.value)}
+                        placeholder="Leave unchanged"
+                      />
+                    </div>
+
+                    <div className="pos-form-group" style={{ marginBottom: 0 }}>
+                      <label className="pos-label">Adjust Retail Price</label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        className="pos-input"
+                        value={restockPrice}
+                        onChange={(e) => setRestockPrice(e.target.value)}
+                        placeholder="Leave unchanged"
+                      />
+                    </div>
+
+                    <div className="pos-form-group" style={{ marginBottom: 0 }}>
+                      <label className="pos-label">Adjust Reorder Alert Level</label>
+                      <input
+                        type="number"
+                        min="1"
+                        className="pos-input"
+                        value={restockReorderLevel}
+                        onChange={(e) => setRestockReorderLevel(e.target.value)}
+                        placeholder="Threshold level"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Delivery / Batch Ref */}
+                  <div className="sr-row-name-sku">
+                    <div className="pos-form-group" style={{ marginBottom: 0 }}>
+                      <label className="pos-label">Batch / Shipment Code</label>
+                      <input
+                        type="text"
+                        className="pos-input"
+                        value={restockBatch}
+                        onChange={(e) => setRestockBatch(e.target.value)}
+                        placeholder="e.g. SHIP-2026-NOV"
+                        style={{ fontFamily: 'monospace' }}
+                      />
+                    </div>
+
+                    <div className="pos-form-group" style={{ marginBottom: 0 }}>
+                      <label className="pos-label">Delivery Notes / Remarks</label>
+                      <input
+                        type="text"
+                        className="pos-input"
+                        value={restockNotes}
+                        onChange={(e) => setRestockNotes(e.target.value)}
+                        placeholder="e.g. From Paris distributor, undamaged"
+                      />
+                    </div>
+                  </div>
+                </>
+              ) : (
+                /* Open Bottle for Decant Mode */
+                <div className="decant-config-card" style={{ marginBottom: '16px' }}>
+                  <div className="decant-config-header">
+                    <div className="decant-config-title">
+                      <FlaskIcon size={16} />
+                      <span>Unseal Bottle for Decanting</span>
+                    </div>
+                    <span className="decant-badge">perfume_openbottle</span>
+                  </div>
+
+                  <div className="sr-row-details" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', marginBottom: '14px' }}>
+                    <div className="pos-form-group" style={{ marginBottom: 0 }}>
+                      <label className="pos-label">Open Bottle Code <span style={{ color: 'var(--red-alert)' }}>*</span></label>
+                      <input
+                        type="text"
+                        className="pos-input"
+                        value={restockOpenBottleCode}
+                        onChange={(e) => setRestockOpenBottleCode(e.target.value)}
+                        style={{ fontFamily: 'monospace', fontWeight: 600 }}
+                        required
+                      />
+                    </div>
+
+                    <div className="pos-form-group" style={{ marginBottom: 0 }}>
+                      <label className="pos-label">Initial Volume (ml) <span style={{ color: 'var(--red-alert)' }}>*</span></label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        min="1"
+                        className="pos-input"
+                        value={restockInitialMl}
+                        onChange={(e) => {
+                          setRestockInitialMl(e.target.value);
+                          setRestockBalanceMl(e.target.value);
+                        }}
+                        required
+                      />
+                    </div>
+
+                    <div className="pos-form-group" style={{ marginBottom: 0 }}>
+                      <label className="pos-label">Balance (ml) <span style={{ color: 'var(--red-alert)' }}>*</span></label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        min="0"
+                        className="pos-input"
+                        value={restockBalanceMl}
+                        onChange={(e) => setRestockBalanceMl(e.target.value)}
+                        required
+                      />
+                    </div>
+
+                    <div className="pos-form-group" style={{ marginBottom: 0 }}>
+                      <label className="pos-label">Opened Date</label>
+                      <input
+                        type="date"
+                        className="pos-input"
+                        value={restockOpenedDate}
+                        onChange={(e) => setRestockOpenedDate(e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Deduct from sealed stock checkbox */}
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '13px', color: 'var(--text-main)', marginTop: '8px' }}>
+                    <input
+                      type="checkbox"
+                      checked={restockDeductSealedUnit}
+                      onChange={(e) => setRestockDeductSealedUnit(e.target.checked)}
+                      style={{ accentColor: 'var(--purple-brand)' }}
+                    />
+                    <span>
+                      Deduct 1 sealed unit from retail inventory stock ({currentSelectedItem?.stock || 0} → {Math.max(0, (currentSelectedItem?.stock || 0) - (restockDeductSealedUnit ? 1 : 0))} units)
+                    </span>
+                  </label>
                 </div>
               )}
-
-              {/* Price & Reorder Level Update (Optional) */}
-              <div className="sr-row-pricing">
-                <div className="pos-form-group" style={{ marginBottom: 0 }}>
-                  <label className="pos-label">Adjust Original Price</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    className="pos-input"
-                    value={restockOriginalPrice}
-                    onChange={(e) => setRestockOriginalPrice(e.target.value)}
-                    placeholder="Leave unchanged"
-                  />
-                </div>
-
-                <div className="pos-form-group" style={{ marginBottom: 0 }}>
-                  <label className="pos-label">Adjust Retail Price</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    className="pos-input"
-                    value={restockPrice}
-                    onChange={(e) => setRestockPrice(e.target.value)}
-                    placeholder="Leave unchanged"
-                  />
-                </div>
-
-                <div className="pos-form-group" style={{ marginBottom: 0 }}>
-                  <label className="pos-label">Adjust Reorder Alert Level</label>
-                  <input
-                    type="number"
-                    min="1"
-                    className="pos-input"
-                    value={restockReorderLevel}
-                    onChange={(e) => setRestockReorderLevel(e.target.value)}
-                    placeholder="Threshold level"
-                  />
-                </div>
-              </div>
-
-              {/* Delivery / Batch Ref */}
-              <div className="sr-row-name-sku">
-                <div className="pos-form-group" style={{ marginBottom: 0 }}>
-                  <label className="pos-label">Batch / Shipment Code</label>
-                  <input
-                    type="text"
-                    className="pos-input"
-                    value={restockBatch}
-                    onChange={(e) => setRestockBatch(e.target.value)}
-                    placeholder="e.g. SHIP-2026-NOV"
-                    style={{ fontFamily: 'monospace' }}
-                  />
-                </div>
-
-                <div className="pos-form-group" style={{ marginBottom: 0 }}>
-                  <label className="pos-label">Delivery Notes / Remarks</label>
-                  <input
-                    type="text"
-                    className="pos-input"
-                    value={restockNotes}
-                    onChange={(e) => setRestockNotes(e.target.value)}
-                    placeholder="e.g. From Paris distributor, undamaged"
-                  />
-                </div>
-              </div>
             </>
           )}
 
           {/* Action Buttons */}
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', borderTop: '1px solid #e8e2ee', paddingTop: '16px' }}>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', borderTop: '1px solid #e8e2ee', paddingTop: '16px', marginTop: '16px' }}>
             <button
               type="submit"
               className="action-btn-primary"
               disabled={isSubmitting}
               style={{
-                padding: '10px 22px',
+                padding: '10px 24px',
                 opacity: isSubmitting ? 0.7 : 1,
                 cursor: isSubmitting ? 'not-allowed' : 'pointer'
               }}
             >
               <span>
                 {isSubmitting
-                  ? 'Saving fragrance...'
+                  ? 'Saving...'
                   : mode === 'new'
-                  ? 'Save'
+                  ? offeringType === 'decant'
+                    ? 'Save Decant Fragrance'
+                    : offeringType === 'both'
+                    ? 'Save Full Size & Decant'
+                    : 'Save Fragrance'
+                  : restockAction === 'decant'
+                  ? 'Confirm Open Bottle'
                   : `Confirm Restock (+${restockQty} units)`}
               </span>
             </button>
