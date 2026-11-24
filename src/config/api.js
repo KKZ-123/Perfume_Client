@@ -6,6 +6,7 @@ export const API_ENDPOINTS = {
   RETOKEN: `${API_BASE_URL}/users/retoken`,
   BRANDS: `${API_BASE_URL}/brands`,
   PERFUMES: `${API_BASE_URL}/perfumes`,
+  DECANT_REGISTER: `${API_BASE_URL}/perfumes/decant/register`,
   OPENBOTTLES: `${API_BASE_URL}/openbottles`,
   DECANTPRICES: `${API_BASE_URL}/decantprices`
 };

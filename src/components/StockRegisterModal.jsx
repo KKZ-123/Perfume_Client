@@ -479,61 +479,58 @@ const StockRegisterForm = ({
 
         setIsSubmitting(true);
         try {
-          const openBottleData = {
-            perfume_id: selectedDecantPerfume.id,
-            code: finalOpenBottleCode,
-            initial_ml: parsedInitialMl,
-            balance_ml: parsedBalanceMl,
-            status: openBottleStatus || 'OPENED',
-            opened_date: openedDate || new Date().toISOString().split('T')[0]
+          const decantPayload = {
+            perfume_id: selectedDecantPerfume.id || selectedDecantPerfume.autoid || selectedDecantPerfume.syskey,
+            bottle: {
+              code: finalOpenBottleCode,
+              initial_ml: parsedInitialMl,
+              balance_ml: parsedBalanceMl,
+              opened_date: openedDate || new Date().toISOString().split('T')[0],
+              status: openBottleStatus || 'OPENED'
+            },
+            prices: decantSizes.map(d => ({
+              size_ml: parseFloat(d.size_ml),
+              sell_price: parseFloat(d.sell_price) || 0,
+              container_cost: parseFloat(d.container_cost) || 0,
+              status: d.status || 'ACTIVE'
+            })),
+            deduct_stock: Boolean(deductSealedBottle)
           };
-
-          const decantPricesData = decantSizes.map(d => ({
-            perfume_id: selectedDecantPerfume.id,
-            size_ml: parseFloat(d.size_ml),
-            sell_price: parseFloat(d.sell_price) || 0,
-            container_cost: parseFloat(d.container_cost) || 0,
-            status: d.status || 'ACTIVE'
-          }));
 
           const token = getAuthToken();
           const headers = { 'Content-Type': 'application/json' };
           if (token) headers['Authorization'] = `Bearer ${token}`;
 
-          try {
-            await apiFetch(API_ENDPOINTS.OPENBOTTLES, {
-              method: 'POST',
-              headers,
-              body: JSON.stringify(openBottleData)
-            });
-            for (const dp of decantPricesData) {
-              await apiFetch(API_ENDPOINTS.DECANTPRICES, {
-                method: 'POST',
-                headers,
-                body: JSON.stringify(dp)
+          const res = await apiFetch(API_ENDPOINTS.DECANT_REGISTER, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(decantPayload)
+          });
+
+          const json = await res.json().catch(() => ({}));
+
+          if (res.ok && json.success !== false) {
+            if (onRegisterStock) {
+              onRegisterStock({
+                isExisting: true,
+                isOpenBottleOnly: true,
+                existingId: selectedDecantPerfume.id,
+                name: selectedDecantPerfume.name,
+                deductSealedUnit: deductSealedBottle,
+                hasDecant: true,
+                openBottle: decantPayload.bottle,
+                decantPrices: decantPayload.prices,
+                notes: notes.trim()
               });
             }
-          } catch (apiErr) {
-            console.warn('Backend decant API sync notice:', apiErr);
+            onClose();
+          } else {
+            const errMsg = json.message || json.error || 'Failed to register decant perfume.';
+            setError(errMsg);
           }
-
-          if (onRegisterStock) {
-            onRegisterStock({
-              isExisting: true,
-              isOpenBottleOnly: true,
-              existingId: selectedDecantPerfume.id,
-              name: selectedDecantPerfume.name,
-              deductSealedUnit: deductSealedBottle,
-              hasDecant: true,
-              openBottle: openBottleData,
-              decantPrices: decantPricesData,
-              notes: notes.trim()
-            });
-          }
-          onClose();
         } catch (err) {
           console.error('Error submitting decant offering:', err);
-          setError('Failed to configure decant bottle. Please try again.');
+          setError(err.message || 'Failed to configure decant bottle. Please try again.');
         } finally {
           setIsSubmitting(false);
         }
