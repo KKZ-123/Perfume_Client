@@ -1242,203 +1242,157 @@ const StockRegisterForm = ({
                   </div>
                 </>
               ) : (
-                /* ================= DECANT SIZE FORM: DROPDOWN OF CURRENT PERFUMES ================= */
+                /* ================= DECANT SIZE FORM: SYMMETRICAL & COMPACT ================= */
                 <>
-                  {/* Dropdown list of current perfumes */}
-                  <div className="pos-form-group" style={{ marginBottom: '16px' }}>
-                    <label className="pos-label" style={{ fontWeight: 700, fontSize: '13px' }}>
-                      Select Fragrance <span style={{ color: 'var(--red-alert)' }}>*</span>
-                    </label>
-                    <div className="pos-select-wrapper">
-                      <select
-                        className="pos-select"
-                        value={decantPerfumeId}
-                        onChange={(e) => handleDecantPerfumeSelect(e.target.value)}
-                        style={{ fontWeight: 600, fontSize: '13.5px' }}
-                        required
-                      >
-                        {catalog.length === 0 ? (
-                          <option value="">No perfumes available in catalog</option>
-                        ) : (
-                          catalog.map((item) => (
-                            <option key={item.id} value={item.id}>
-                              {item.name} ({item.sku || 'No SKU'}) — {item.brand || 'Boutique'} · {item.size || '100 ml'} ({formatNumberValue(item.stock)} in stock)
-                            </option>
-                          ))
-                        )}
-                      </select>
-                      <div className="pos-select-icon">
-                        <ChevronDownIcon className="w-4 h-4" />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Selected Perfume Info Card */}
-                  {selectedDecantPerfume && (
-                    <div
-                      style={{
-                        background: '#faf7fc',
-                        border: '1px solid #e9e1f0',
-                        borderRadius: '12px',
-                        padding: '14px 16px',
-                        marginBottom: '18px'
-                      }}
-                    >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '8px', flexWrap: 'wrap', gap: '8px' }}>
-                        <div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <strong style={{ fontSize: '15px', color: 'var(--text-main)' }}>
-                              {selectedDecantPerfume.name}
-                            </strong>
-                            <span style={{ color: 'var(--purple-brand)', fontFamily: 'monospace', fontSize: '12px', fontWeight: 600, background: '#f3e8ff', padding: '2px 8px', borderRadius: '4px' }}>
-                              {selectedDecantPerfume.sku || 'PERF'}
-                            </span>
-                          </div>
-                          <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                            Brand: <strong>{selectedDecantPerfume.brand || '—'}</strong> · Category: {selectedDecantPerfume.category || '—'}
-                          </div>
-                        </div>
-                        <span
-                          className={`stock-tag ${selectedDecantPerfume.stock === 0 ? 'out' : selectedDecantPerfume.stock <= selectedDecantPerfume.reorderLevel ? 'low' : ''}`}
-                          style={{ fontSize: '11px', margin: 0 }}
+                  {/* Row 1: Select Fragrance (2 cols) & Open Bottle Code */}
+                  <div className="sr-row-name-sku">
+                    <div className="pos-form-group" style={{ marginBottom: 0 }}>
+                      <label className="pos-label">
+                        Select Fragrance <span style={{ color: 'var(--red-alert)' }}>*</span>
+                      </label>
+                      <div className="pos-select-wrapper">
+                        <select
+                          className="pos-select"
+                          value={decantPerfumeId}
+                          onChange={(e) => handleDecantPerfumeSelect(e.target.value)}
+                          style={{ fontWeight: 600 }}
+                          required
                         >
-                          {selectedDecantPerfume.stock === 0
-                            ? 'Out of stock'
-                            : selectedDecantPerfume.stock <= selectedDecantPerfume.reorderLevel
-                            ? `${formatNumberValue(selectedDecantPerfume.stock)} low stock`
-                            : `${formatNumberValue(selectedDecantPerfume.stock)} in stock`}
-                        </span>
-                      </div>
-
-                      <div style={{ display: 'flex', gap: '18px', flexWrap: 'wrap', color: 'var(--text-secondary)', fontSize: '12.5px', borderTop: '1px solid #f0eaf5', paddingTop: '10px' }}>
-                        <span>Bottle Size: <strong>{selectedDecantPerfume.size || `${selectedDecantPerfume.size_ml || 100} ml`}</strong></span>
-                        <span>Concentration: <strong>{selectedDecantPerfume.concentration || selectedDecantPerfume.type || 'EDP'}</strong></span>
-                        {selectedDecantPerfume.gender && <span>Gender: <strong>{selectedDecantPerfume.gender}</strong></span>}
-                        {Number(selectedDecantPerfume.originalPrice) > 0 && (
-                          <span>Original Price: <strong>{formatNumberValue(selectedDecantPerfume.originalPrice)}</strong></span>
-                        )}
-                        <span>Retail Price: <strong>{formatNumberValue(selectedDecantPerfume.price)}</strong></span>
-                      </div>
-
-                      <div style={{ marginTop: '10px', paddingTop: '8px', borderTop: '1px dashed #e9e1f0' }}>
-                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '12.5px', color: 'var(--text-main)', userSelect: 'none' }}>
-                          <input
-                            type="checkbox"
-                            checked={deductSealedBottle}
-                            onChange={(e) => setDeductSealedBottle(e.target.checked)}
-                            style={{ accentColor: 'var(--purple-brand)', width: '15px', height: '15px' }}
-                          />
-                          <span>
-                            Deduct 1 sealed bottle from retail inventory upon opening ({selectedDecantPerfume.stock || 0} → {Math.max(0, (selectedDecantPerfume.stock || 0) - (deductSealedBottle ? 1 : 0))} units)
-                          </span>
-                        </label>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Decant & Open Bottle Setup (perfume_openbottle & perfume_decantprice) */}
-                  <div className="decant-config-card">
-                  <div className="decant-config-header">
-                    <div className="decant-config-title">
-                      <FlaskIcon size={16} />
-                      <span>Decant & Open Bottle Setup</span>
-                    </div>
-                    <span className="decant-badge">
-                      perfume_openbottle & perfume_decantprice
-                    </span>
-                  </div>
-
-                  {/* Active Open Bottle Tracking */}
-                  <div style={{ marginBottom: '16px' }}>
-                    <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <span>Active Open Bottle Tracking</span>
-                      <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>(Unsealed tester/flacon)</span>
-                    </div>
-                    
-                    <div className="sr-row-details" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))' }}>
-                      <div className="pos-form-group" style={{ marginBottom: 0 }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <label className="pos-label">Bottle Code <span style={{ color: 'var(--red-alert)' }}>*</span></label>
-                          <button
-                            type="button"
-                            onClick={handleAutoOpenBottleCode}
-                            style={{
-                              background: 'transparent',
-                              border: 'none',
-                              color: 'var(--purple-brand)',
-                              fontSize: '11px',
-                              cursor: 'pointer',
-                              padding: 0,
-                              textDecoration: 'underline'
-                            }}
-                            title="Auto-generate open bottle code"
-                          >
-                            Auto
-                          </button>
+                          {catalog.length === 0 ? (
+                            <option value="">No perfumes available in catalog</option>
+                          ) : (
+                            catalog.map((item) => (
+                              <option key={item.id} value={item.id}>
+                                {item.name} ({item.sku || 'No SKU'}) — {formatNumberValue(item.stock)} in stock
+                              </option>
+                            ))
+                          )}
+                        </select>
+                        <div className="pos-select-icon">
+                          <ChevronDownIcon className="w-4 h-4" />
                         </div>
-                        <input
-                          type="text"
-                          className="pos-input"
-                          value={openBottleCode}
-                          onChange={(e) => {
-                            setOpenBottleCode(e.target.value);
-                            setHasUserEditedOpenBottleCode(true);
+                      </div>
+                    </div>
+
+                    <div className="pos-form-group" style={{ marginBottom: 0 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <label className="pos-label">
+                          Open Bottle Code <span style={{ color: 'var(--red-alert)' }}>*</span>
+                        </label>
+                        <button
+                          type="button"
+                          onClick={handleAutoOpenBottleCode}
+                          style={{
+                            background: 'transparent',
+                            border: 'none',
+                            color: 'var(--purple-brand)',
+                            fontSize: '11px',
+                            cursor: 'pointer',
+                            padding: 0,
+                            textDecoration: 'underline'
                           }}
-                          placeholder="e.g. NS-EDP-50-OB001"
-                          style={{ fontFamily: 'monospace', fontWeight: 600, fontSize: '12.5px' }}
-                          required={offeringType !== 'full'}
-                        />
+                          title="Auto-generate open bottle code"
+                        >
+                          Auto
+                        </button>
                       </div>
-
-                      <div className="pos-form-group" style={{ marginBottom: 0 }}>
-                        <label className="pos-label">Initial Volume (ml) <span style={{ color: 'var(--red-alert)' }}>*</span></label>
-                        <input
-                          type="number"
-                          step="0.1"
-                          min="1"
-                          className="pos-input"
-                          value={initialMl}
-                          onChange={(e) => {
-                            const v = e.target.value;
-                            setInitialMl(v);
-                            if (balanceMl === initialMl) setBalanceMl(v);
-                          }}
-                          placeholder="100"
-                          required={offeringType !== 'full'}
-                        />
-                      </div>
-
-                      <div className="pos-form-group" style={{ marginBottom: 0 }}>
-                        <label className="pos-label">Balance (ml) <span style={{ color: 'var(--red-alert)' }}>*</span></label>
-                        <input
-                          type="number"
-                          step="0.1"
-                          min="0"
-                          max={initialMl || 999}
-                          className="pos-input"
-                          value={balanceMl}
-                          onChange={(e) => setBalanceMl(e.target.value)}
-                          placeholder="100"
-                          required={offeringType !== 'full'}
-                        />
-                      </div>
-
-                      <div className="pos-form-group" style={{ marginBottom: 0 }}>
-                        <label className="pos-label">Opened Date</label>
-                        <input
-                          type="date"
-                          className="pos-input"
-                          value={openedDate}
-                          onChange={(e) => setOpenedDate(e.target.value)}
-                          style={{ fontSize: '12.5px' }}
-                        />
-                      </div>
+                      <input
+                        type="text"
+                        className="pos-input"
+                        value={openBottleCode}
+                        onChange={(e) => {
+                          setOpenBottleCode(e.target.value);
+                          setHasUserEditedOpenBottleCode(true);
+                        }}
+                        placeholder="e.g. BO-EDP-100-OB001"
+                        style={{ fontFamily: 'monospace', fontWeight: 600 }}
+                        required
+                      />
                     </div>
                   </div>
 
-                  {/* Decant Portions Pricing (perfume_decantprice) */}
-                  <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '8px' }}>
+                  {/* Row 2: Initial Volume, Balance, Opened Date, Deduct Stock (4 cols) */}
+                  <div className="sr-row-details">
+                    <div className="pos-form-group" style={{ marginBottom: 0 }}>
+                      <label className="pos-label">
+                        Initial Volume (ml) <span style={{ color: 'var(--red-alert)' }}>*</span>
+                      </label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        min="1"
+                        className="pos-input"
+                        value={initialMl}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          setInitialMl(v);
+                          if (balanceMl === initialMl) setBalanceMl(v);
+                        }}
+                        placeholder="100"
+                        required
+                      />
+                    </div>
+
+                    <div className="pos-form-group" style={{ marginBottom: 0 }}>
+                      <label className="pos-label">
+                        Balance (ml) <span style={{ color: 'var(--red-alert)' }}>*</span>
+                      </label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        min="0"
+                        max={initialMl || 999}
+                        className="pos-input"
+                        value={balanceMl}
+                        onChange={(e) => setBalanceMl(e.target.value)}
+                        placeholder="100"
+                        required
+                      />
+                    </div>
+
+                    <div className="pos-form-group" style={{ marginBottom: 0 }}>
+                      <label className="pos-label">Opened Date</label>
+                      <input
+                        type="date"
+                        className="pos-input"
+                        value={openedDate}
+                        onChange={(e) => setOpenedDate(e.target.value)}
+                        style={{ fontSize: '12.5px' }}
+                      />
+                    </div>
+
+                    <div className="pos-form-group" style={{ marginBottom: 0 }}>
+                      <label className="pos-label">Stock Deduction</label>
+                      <label style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        height: '42px',
+                        background: '#faf7fc',
+                        border: '1px solid #e2d9eb',
+                        borderRadius: '8px',
+                        padding: '0 10px',
+                        cursor: 'pointer',
+                        fontSize: '12px',
+                        color: 'var(--text-main)',
+                        userSelect: 'none'
+                      }}>
+                        <input
+                          type="checkbox"
+                          checked={deductSealedBottle}
+                          onChange={(e) => setDeductSealedBottle(e.target.checked)}
+                          style={{ accentColor: 'var(--purple-brand)', width: '15px', height: '15px', cursor: 'pointer' }}
+                        />
+                        <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          Deduct 1 bottle
+                        </span>
+                      </label>
+                    </div>
+                  </div>
+
+                  {/* Row 3: Decant Portion Pricing (By ml) */}
+                  <div style={{ marginBottom: '16px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '6px' }}>
                       <label className="pos-label" style={{ margin: 0, fontWeight: 700 }}>
                         Decant Portion Pricing (By ml) <span style={{ color: 'var(--red-alert)' }}>*</span>
                       </label>
@@ -1454,39 +1408,48 @@ const StockRegisterForm = ({
                               type="button"
                               className={`decant-preset-chip ${isAdded ? 'active' : ''}`}
                               onClick={() => handleAddPresetDecant(ml)}
-                              style={isAdded ? { opacity: 0.5, cursor: 'default' } : {}}
+                              style={{ padding: '2px 8px', fontSize: '11px', ...(isAdded ? { opacity: 0.5, cursor: 'default' } : {}) }}
                               title={isAdded ? `${ml} ml already added` : `Add ${ml} ml decant tier`}
                             >
                               +{ml}ml
                             </button>
                           );
                         })}
+                        <button
+                          type="button"
+                          onClick={handleAddCustomDecant}
+                          className="action-btn-outline"
+                          style={{ fontSize: '11px', padding: '2px 8px', height: '24px', marginLeft: '4px' }}
+                        >
+                          <PlusIcon size={11} />
+                          <span>Add Size</span>
+                        </button>
                       </div>
                     </div>
 
                     {/* Decant Tiers Table */}
-                    <div className="decant-tier-table-wrapper">
-                      <table className="decant-tier-table">
+                    <div className="decant-tier-table-wrapper" style={{ marginTop: '4px', maxHeight: '110px', overflowY: 'auto' }}>
+                      <table className="decant-tier-table" style={{ margin: 0 }}>
                         <thead>
                           <tr>
-                            <th style={{ width: '22%' }}>Size (ml)</th>
-                            <th style={{ width: '30%' }}>Sell Price</th>
-                            <th style={{ width: '26%' }}>Vial / Label Cost</th>
-                            <th style={{ width: '14%' }}>Status</th>
-                            <th style={{ width: '8%', textAlign: 'center' }}></th>
+                            <th style={{ width: '22%', padding: '5px 8px', fontSize: '11px' }}>Size (ml)</th>
+                            <th style={{ width: '30%', padding: '5px 8px', fontSize: '11px' }}>Sell Price</th>
+                            <th style={{ width: '26%', padding: '5px 8px', fontSize: '11px' }}>Vial / Label Cost</th>
+                            <th style={{ width: '14%', padding: '5px 8px', fontSize: '11px' }}>Status</th>
+                            <th style={{ width: '8%', padding: '5px 8px', textAlign: 'center' }}></th>
                           </tr>
                         </thead>
                         <tbody>
                           {decantSizes.length === 0 ? (
                             <tr>
-                              <td colSpan="5" style={{ textAlign: 'center', padding: '16px', color: 'var(--text-muted)' }}>
-                                No decant sizes added. Use quick-add chips above or button below to add sizes.
+                              <td colSpan="5" style={{ textAlign: 'center', padding: '12px', color: 'var(--text-muted)', fontSize: '12px' }}>
+                                No decant sizes added. Use quick-add chips above to add sizes.
                               </td>
                             </tr>
                           ) : (
                             decantSizes.map((tier) => (
                               <tr key={tier.id}>
-                                <td>
+                                <td style={{ padding: '4px 8px' }}>
                                   <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                                     <input
                                       type="number"
@@ -1495,13 +1458,13 @@ const StockRegisterForm = ({
                                       className="pos-input"
                                       value={tier.size_ml}
                                       onChange={(e) => handleUpdateDecantTier(tier.id, 'size_ml', e.target.value)}
-                                      style={{ padding: '5px 8px', fontSize: '13px', fontWeight: 600, width: '70px' }}
+                                      style={{ padding: '4px 6px', fontSize: '12px', fontWeight: 600, width: '65px', height: '30px' }}
                                       required
                                     />
-                                    <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>ml</span>
+                                    <span style={{ fontSize: '11.5px', color: 'var(--text-secondary)' }}>ml</span>
                                   </div>
                                 </td>
-                                <td>
+                                <td style={{ padding: '4px 8px' }}>
                                   <input
                                     type="number"
                                     step="0.01"
@@ -1510,11 +1473,11 @@ const StockRegisterForm = ({
                                     value={tier.sell_price}
                                     onChange={(e) => handleUpdateDecantTier(tier.id, 'sell_price', e.target.value)}
                                     placeholder="e.g. 15"
-                                    style={{ padding: '5px 8px', fontSize: '13px', fontWeight: 600 }}
+                                    style={{ padding: '4px 6px', fontSize: '12px', fontWeight: 600, height: '30px' }}
                                     required
                                   />
                                 </td>
-                                <td>
+                                <td style={{ padding: '4px 8px' }}>
                                   <input
                                     type="number"
                                     step="0.01"
@@ -1523,21 +1486,21 @@ const StockRegisterForm = ({
                                     value={tier.container_cost}
                                     onChange={(e) => handleUpdateDecantTier(tier.id, 'container_cost', e.target.value)}
                                     placeholder="0"
-                                    style={{ padding: '5px 8px', fontSize: '13px' }}
+                                    style={{ padding: '4px 6px', fontSize: '12px', height: '30px' }}
                                   />
                                 </td>
-                                <td>
+                                <td style={{ padding: '4px 8px' }}>
                                   <select
                                     className="pos-select"
                                     value={tier.status}
                                     onChange={(e) => handleUpdateDecantTier(tier.id, 'status', e.target.value)}
-                                    style={{ padding: '5px 6px', fontSize: '12px' }}
+                                    style={{ padding: '4px 6px', fontSize: '11.5px', height: '30px' }}
                                   >
                                     <option value="ACTIVE">Active</option>
                                     <option value="INACTIVE">Inactive</option>
                                   </select>
                                 </td>
-                                <td style={{ textAlign: 'center' }}>
+                                <td style={{ textAlign: 'center', padding: '4px 8px' }}>
                                   <button
                                     type="button"
                                     onClick={() => handleRemoveDecantTier(tier.id)}
@@ -1563,22 +1526,9 @@ const StockRegisterForm = ({
                         </tbody>
                       </table>
                     </div>
-
-                    <div style={{ marginTop: '8px', display: 'flex', justifyContent: 'flex-start' }}>
-                      <button
-                        type="button"
-                        onClick={handleAddCustomDecant}
-                        className="action-btn-outline"
-                        style={{ fontSize: '12px', padding: '4px 12px' }}
-                      >
-                        <PlusIcon size={12} />
-                        <span>Add Decant Size</span>
-                      </button>
-                    </div>
                   </div>
-                </div>
-              </>
-            )}
+                </>
+              )}
 
               {/* Row 4: Olfactory Notes */}
               <div className="pos-form-group" style={{ marginBottom: '16px' }}>
