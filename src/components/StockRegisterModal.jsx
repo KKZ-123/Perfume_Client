@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { CloseIcon, PlusIcon, BoxStockIcon, RefreshIcon, ChevronDownIcon, CheckIcon, TrashIcon, FlaskIcon } from './Icons';
+import { CloseIcon, PlusIcon, BoxStockIcon, ChevronDownIcon, CheckIcon, TrashIcon, FlaskIcon } from './Icons';
 import { API_BASE_URL, API_ENDPOINTS, apiFetch, getAccessToken } from '../config/api';
 
 // Categories list matching luxury perfumery standards
@@ -64,9 +64,7 @@ export const StockRegisterModal = ({
   isOpen,
   onClose,
   catalog = [],
-  onRegisterStock,
-  initialMode = 'new', // 'new' or 'restock'
-  initialItem = null
+  onRegisterStock
 }) => {
   if (!isOpen) return null;
 
@@ -75,8 +73,6 @@ export const StockRegisterModal = ({
       onClose={onClose}
       catalog={catalog}
       onRegisterStock={onRegisterStock}
-      initialMode={initialMode}
-      initialItem={initialItem}
     />
   );
 };
@@ -84,11 +80,8 @@ export const StockRegisterModal = ({
 const StockRegisterForm = ({
   onClose,
   catalog = [],
-  onRegisterStock,
-  initialMode = 'new',
-  initialItem = null
+  onRegisterStock
 }) => {
-  const [mode, setMode] = useState(initialMode || 'new'); // 'new' | 'restock'
   
   // Brands fetched from API
   const [brands, setBrands] = useState([]);
@@ -293,7 +286,7 @@ const StockRegisterForm = ({
   const [hasUserEditedOpenBottleCode, setHasUserEditedOpenBottleCode] = useState(false);
 
   // Selected Perfume for Decant Offering Form
-  const [decantPerfumeId, setDecantPerfumeId] = useState(initialItem?.id || catalog[0]?.id || '');
+  const [decantPerfumeId, setDecantPerfumeId] = useState(catalog[0]?.id || '');
   const [deductSealedBottle, setDeductSealedBottle] = useState(true);
 
   // Selected decant item helper
@@ -385,7 +378,7 @@ const StockRegisterForm = ({
   };
 
   const handleAutoOpenBottleCode = () => {
-    if (mode === 'new' && offeringType === 'decant') {
+    if (offeringType === 'decant') {
       const base = selectedDecantPerfume?.sku?.trim() || 'PERF';
       setOpenBottleCode(`${base}-OB001`);
     } else {
@@ -395,52 +388,8 @@ const StockRegisterForm = ({
     setHasUserEditedOpenBottleCode(false);
   };
 
-  // Restock Existing Fragrance Form State
-  const defaultItem = initialItem || catalog[0] || null;
-  const [selectedItemId, setSelectedItemId] = useState(defaultItem?.id || '');
-  const [restockAction, setRestockAction] = useState('sealed'); // 'sealed' | 'open_bottle'
-  const [restockQty, setRestockQty] = useState(10);
-  const [restockOriginalPrice, setRestockOriginalPrice] = useState(defaultItem ? String(defaultItem.originalPrice || '') : '');
-  const [restockPrice, setRestockPrice] = useState(defaultItem ? String(defaultItem.price || '') : '');
-  const [restockReorderLevel, setRestockReorderLevel] = useState(defaultItem ? String(defaultItem.reorderLevel || '') : '');
-  const [restockBatch, setRestockBatch] = useState('');
-  const [restockNotes, setRestockNotes] = useState('');
-
-  // Restock Open Bottle State
-  const [restockOpenBottleCode, setRestockOpenBottleCode] = useState(defaultItem ? `${defaultItem.sku || 'PERF'}-OB001` : 'OB001');
-  const [restockInitialMl, setRestockInitialMl] = useState(defaultItem?.size_ml || 100);
-  const [restockBalanceMl, setRestockBalanceMl] = useState(defaultItem?.size_ml || 100);
-  const [restockOpenedDate, setRestockOpenedDate] = useState(() => new Date().toISOString().split('T')[0]);
-  const [restockDeductSealedUnit, setRestockDeductSealedUnit] = useState(true);
-  const [restockDecantSizes, setRestockDecantSizes] = useState(
-    defaultItem?.decantPrices?.length 
-      ? defaultItem.decantPrices.map((d, i) => ({ ...d, id: `rds-${i}` }))
-      : [
-          { id: 'rds-5', size_ml: 5, sell_price: '', container_cost: 0, status: 'ACTIVE' },
-          { id: 'rds-10', size_ml: 10, sell_price: '', container_cost: 0, status: 'ACTIVE' }
-        ]
-  );
-
   // UI state
   const [error, setError] = useState('');
-
-  // When selected item for restock changes, update restock defaults
-  const handleSelectedItemChange = (id) => {
-    setSelectedItemId(id);
-    const found = catalog.find(p => p.id === id);
-    if (found) {
-      setRestockOriginalPrice(String(found.originalPrice || ''));
-      setRestockPrice(String(found.price || ''));
-      setRestockReorderLevel(String(found.reorderLevel || ''));
-      const numMl = found.size_ml || parseFloat(String(found.size || '').replace(/[^0-9.]/g, '')) || 100;
-      setRestockInitialMl(numMl);
-      setRestockBalanceMl(numMl);
-      setRestockOpenBottleCode(`${found.sku || 'PERF'}-OB001`);
-      if (found.decantPrices && found.decantPrices.length > 0) {
-        setRestockDecantSizes(found.decantPrices.map((d, i) => ({ ...d, id: `rds-${i}` })));
-      }
-    }
-  };
 
   const handleAutoSku = () => {
     if (!name.trim()) {
@@ -469,14 +418,11 @@ const StockRegisterForm = ({
     }
   };
 
-  const currentSelectedItem = catalog.find(p => p.id === selectedItemId);
-
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
 
-    if (mode === 'new') {
-      if (offeringType === 'decant') {
+    if (offeringType === 'decant') {
         if (!selectedDecantPerfume) {
           setError('Please select a fragrance from the dropdown list.');
           return;
@@ -811,78 +757,6 @@ const StockRegisterForm = ({
       } finally {
         setIsSubmitting(false);
       }
-    } else {
-      // Restock existing item
-      if (!currentSelectedItem) {
-        setError('Please select a fragrance to restock.');
-        return;
-      }
-
-      if (restockAction === 'open_bottle') {
-        // Open bottle for decanting from existing stock
-        const parsedInitMl = parseFloat(restockInitialMl);
-        if (isNaN(parsedInitMl) || parsedInitMl <= 0) {
-          setError('Open bottle initial volume must be greater than 0 ml.');
-          return;
-        }
-        const parsedBalMl = parseFloat(restockBalanceMl);
-        if (isNaN(parsedBalMl) || parsedBalMl < 0 || parsedBalMl > parsedInitMl) {
-          setError(`Open bottle balance must be between 0 and ${parsedInitMl} ml.`);
-          return;
-        }
-
-        const openBottleData = {
-          code: restockOpenBottleCode.trim() || `${currentSelectedItem.sku || 'PERF'}-OB001`,
-          initial_ml: parsedInitMl,
-          balance_ml: parsedBalMl,
-          status: 'OPENED',
-          opened_date: restockOpenedDate || new Date().toISOString().split('T')[0]
-        };
-
-        const decantPricesData = restockDecantSizes.map(d => ({
-          size_ml: parseFloat(d.size_ml),
-          sell_price: parseFloat(d.sell_price) || 0,
-          container_cost: parseFloat(d.container_cost) || 0,
-          status: d.status || 'ACTIVE'
-        }));
-
-        if (onRegisterStock) {
-          onRegisterStock({
-            isExisting: true,
-            isOpenBottleOnly: true,
-            existingId: currentSelectedItem.id,
-            name: currentSelectedItem.name,
-            deductSealedUnit: restockDeductSealedUnit,
-            hasDecant: true,
-            openBottle: openBottleData,
-            decantPrices: decantPricesData
-          });
-        }
-        onClose();
-      } else {
-        // Standard sealed bottle restock
-        const addQty = parseInt(restockQty, 10);
-        if (isNaN(addQty) || addQty <= 0) {
-          setError('Please enter a valid quantity of units to add (minimum 1).');
-          return;
-        }
-
-        if (onRegisterStock) {
-          onRegisterStock({
-            isExisting: true,
-            existingId: currentSelectedItem.id,
-            name: currentSelectedItem.name,
-            stock: addQty,
-            originalPrice: restockOriginalPrice !== '' ? parseFloat(restockOriginalPrice) : currentSelectedItem.originalPrice,
-            price: restockPrice !== '' ? parseFloat(restockPrice) : currentSelectedItem.price,
-            reorderLevel: restockReorderLevel !== '' ? parseInt(restockReorderLevel, 10) : currentSelectedItem.reorderLevel,
-            batchCode: restockBatch.trim(),
-            notes: restockNotes.trim()
-          });
-        }
-        onClose();
-      }
-    }
   };
 
   const trimmedBrandInput = brandInput.trim().toLowerCase();
@@ -917,28 +791,6 @@ const StockRegisterForm = ({
           </button>
         </div>
 
-        {/* Mode Selector Tabs */}
-        <div className="sr-mode-tabs">
-          <button
-            type="button"
-            className={`time-pill ${mode === 'new' ? 'active' : ''}`}
-            onClick={() => { setMode('new'); setError(''); }}
-            style={{ padding: '8px 16px', fontSize: '12.5px', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-          >
-            <PlusIcon className="w-3.5 h-3.5" />
-            <span>Register New Fragrance</span>
-          </button>
-          <button
-            type="button"
-            className={`time-pill ${mode === 'restock' ? 'active' : ''}`}
-            onClick={() => { setMode('restock'); setError(''); }}
-            style={{ padding: '8px 16px', fontSize: '12.5px', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-          >
-            <RefreshIcon className="w-3.5 h-3.5" />
-            <span>Receive / Restock Existing</span>
-          </button>
-        </div>
-
         {/* Error notification banner */}
         {error && (
           <div style={{
@@ -957,11 +809,8 @@ const StockRegisterForm = ({
         )}
 
         <form onSubmit={handleSubmit}>
-          {mode === 'new' ? (
-            /* ================= MODE: NEW FRAGRANCE PRODUCT ================= */
-            <>
-              {/* Offering Type Selector (Full Bottle / Decant / Both) */}
-              <div className="pos-form-group" style={{ marginBottom: '18px' }}>
+          {/* Offering Type Selector (Full Bottle / Decant) */}
+          <div className="pos-form-group" style={{ marginBottom: '18px' }}>
                 <label className="pos-label" style={{ marginBottom: '8px', fontSize: '12.5px', fontWeight: 700 }}>
                   Product Offering Type
                 </label>
@@ -1742,307 +1591,7 @@ const StockRegisterForm = ({
                   placeholder="e.g. Cardamom, Bourbon Vanilla, Cedarwood, Tonka"
                 />
               </div>
-            </>
-          ) : (
-            /* ================= MODE: RESTOCK EXISTING FRAGRANCE ================= */
-            <>
-              {/* Select Existing Perfume */}
-              <div className="pos-form-group" style={{ marginBottom: '16px' }}>
-                <label className="pos-label">
-                  Select Fragrance to Restock <span style={{ color: 'var(--red-alert)' }}>*</span>
-                </label>
-                <div className="pos-select-wrapper">
-                  <select
-                    className="pos-select"
-                    value={selectedItemId}
-                    onChange={(e) => handleSelectedItemChange(e.target.value)}
-                    style={{ fontWeight: 600 }}
-                  >
-                    {catalog.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.name} ({item.sku}) — Current Stock: {item.stock} units
-                      </option>
-                    ))}
-                  </select>
-                  <div className="pos-select-icon">
-                    <ChevronDownIcon className="w-4 h-4" />
-                  </div>
-                </div>
-              </div>
-
-              {/* Current Item Stats Badge Card */}
-              {currentSelectedItem && (
-                <div 
-                  className="pos-cart-list"
-                  style={{
-                    background: '#fcfafc',
-                    border: '1px solid #ebe4f2',
-                    borderRadius: '10px',
-                    padding: '12px 16px',
-                    marginBottom: '16px',
-                    fontSize: '13px'
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                    <div>
-                      <strong style={{ fontSize: '14px', color: 'var(--text-main)' }}>{currentSelectedItem.name}</strong>
-                      <span style={{ marginLeft: '8px', color: 'var(--purple-brand)', fontFamily: 'monospace', fontSize: '12px' }}>
-                        {currentSelectedItem.sku}
-                      </span>
-                    </div>
-                    <span 
-                      className={`stock-tag ${currentSelectedItem.stock === 0 ? 'out' : currentSelectedItem.stock <= currentSelectedItem.reorderLevel ? 'low' : ''}`}
-                      style={{ fontSize: '11px', margin: 0 }}
-                    >
-                      {currentSelectedItem.stock === 0 
-                        ? 'Out of stock' 
-                        : currentSelectedItem.stock <= currentSelectedItem.reorderLevel 
-                          ? `${formatNumberValue(currentSelectedItem.stock)} low stock` 
-                          : `${formatNumberValue(currentSelectedItem.stock)} in stock`}
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap', color: 'var(--text-muted)', fontSize: '12px' }}>
-                    <span>Size: {currentSelectedItem.size}</span>
-                    <span>Concentration: {currentSelectedItem.concentration}</span>
-                    {currentSelectedItem.gender && <span>Gender: {currentSelectedItem.gender}</span>}
-                    <span>Retail Price: {formatNumberValue(currentSelectedItem.price)}</span>
-                    {Number(currentSelectedItem.originalPrice) > 0 && (
-                      <span>Original Price: {formatNumberValue(currentSelectedItem.originalPrice)}</span>
-                    )}
-                    <span>Reorder Level: {formatNumberValue(currentSelectedItem.reorderLevel)} units</span>
-                  </div>
-                </div>
-              )}
-
-              {/* Restock Operation Selector: Sealed units vs Open bottle */}
-              <div style={{ display: 'flex', gap: '10px', marginBottom: '16px' }}>
-                <button
-                  type="button"
-                  className={`time-pill ${restockAction === 'sealed' ? 'active' : ''}`}
-                  onClick={() => setRestockAction('sealed')}
-                  style={{ padding: '7px 16px', fontSize: '12.5px', fontWeight: 600 }}
-                >
-                  📦 Restock Sealed Bottles
-                </button>
-                <button
-                  type="button"
-                  className={`time-pill ${restockAction === 'decant' ? 'active' : ''}`}
-                  onClick={() => {
-                    setRestockAction('decant');
-                    if (currentSelectedItem) {
-                      setRestockOpenBottleCode(`${currentSelectedItem.sku || 'PERF'}-OB001`);
-                      const numMl = currentSelectedItem.size_ml || parseFloat(String(currentSelectedItem.size || '').replace(/[^0-9.]/g, '')) || 100;
-                      setRestockInitialMl(numMl);
-                      setRestockBalanceMl(numMl);
-                    }
-                  }}
-                  style={{ padding: '7px 16px', fontSize: '12.5px', fontWeight: 600 }}
-                >
-                  🧪 Open Bottle for Decant
-                </button>
-              </div>
-
-              {restockAction === 'sealed' ? (
-                /* Standard Restock Sealed Bottles */
-                <>
-                  <div className="pos-form-group" style={{ marginBottom: '16px' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <label className="pos-label">
-                        Units to Add <span style={{ color: 'var(--red-alert)' }}>*</span>
-                      </label>
-                      <div style={{ display: 'flex', gap: '6px', marginBottom: '4px' }}>
-                        {[5, 10, 20, 50].map((num) => (
-                          <button
-                            key={num}
-                            type="button"
-                            onClick={() => setRestockQty(num)}
-                            className={`time-pill ${restockQty === num ? 'active' : ''}`}
-                            style={{ padding: '2px 8px', fontSize: '11px', cursor: 'pointer' }}
-                          >
-                            +{formatNumberValue(num)}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                    <input
-                      type="number"
-                      min="1"
-                      className="pos-input"
-                      value={restockQty}
-                      onChange={(e) => setRestockQty(Math.max(1, parseInt(e.target.value, 10) || 1))}
-                      required
-                      style={{ fontWeight: 700, fontSize: '15px' }}
-                    />
-                  </div>
-
-                  {/* Projected Stock Preview */}
-                  {currentSelectedItem && (
-                    <div style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      background: '#f6f3fa',
-                      padding: '10px 14px',
-                      borderRadius: '8px',
-                      marginBottom: '16px',
-                      fontSize: '13px'
-                    }}>
-                      <span style={{ color: 'var(--text-secondary)' }}>Projected New Stock:</span>
-                      <span style={{ fontWeight: 700, color: 'var(--purple-brand)', fontSize: '15px' }}>
-                        {formatNumberValue(currentSelectedItem.stock)} + {formatNumberValue(restockQty || 0)} = {formatNumberValue((currentSelectedItem.stock || 0) + (parseInt(restockQty, 10) || 0))} units
-                      </span>
-                    </div>
-                  )}
-
-                  {/* Price & Reorder Level Update (Optional) */}
-                  <div className="sr-row-pricing">
-                    <div className="pos-form-group" style={{ marginBottom: 0 }}>
-                      <label className="pos-label">Adjust Original Price</label>
-                      <input
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        className="pos-input"
-                        value={restockOriginalPrice}
-                        onChange={(e) => setRestockOriginalPrice(e.target.value)}
-                        placeholder="Leave unchanged"
-                      />
-                    </div>
-
-                    <div className="pos-form-group" style={{ marginBottom: 0 }}>
-                      <label className="pos-label">Adjust Retail Price</label>
-                      <input
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        className="pos-input"
-                        value={restockPrice}
-                        onChange={(e) => setRestockPrice(e.target.value)}
-                        placeholder="Leave unchanged"
-                      />
-                    </div>
-
-                    <div className="pos-form-group" style={{ marginBottom: 0 }}>
-                      <label className="pos-label">Adjust Reorder Alert Level</label>
-                      <input
-                        type="number"
-                        min="1"
-                        className="pos-input"
-                        value={restockReorderLevel}
-                        onChange={(e) => setRestockReorderLevel(e.target.value)}
-                        placeholder="Threshold level"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Delivery / Batch Ref */}
-                  <div className="sr-row-name-sku">
-                    <div className="pos-form-group" style={{ marginBottom: 0 }}>
-                      <label className="pos-label">Batch / Shipment Code</label>
-                      <input
-                        type="text"
-                        className="pos-input"
-                        value={restockBatch}
-                        onChange={(e) => setRestockBatch(e.target.value)}
-                        placeholder="e.g. SHIP-2026-NOV"
-                        style={{ fontFamily: 'monospace' }}
-                      />
-                    </div>
-
-                    <div className="pos-form-group" style={{ marginBottom: 0 }}>
-                      <label className="pos-label">Delivery Notes / Remarks</label>
-                      <input
-                        type="text"
-                        className="pos-input"
-                        value={restockNotes}
-                        onChange={(e) => setRestockNotes(e.target.value)}
-                        placeholder="e.g. From Paris distributor, undamaged"
-                      />
-                    </div>
-                  </div>
-                </>
-              ) : (
-                /* Open Bottle for Decant Mode */
-                <div className="decant-config-card" style={{ marginBottom: '16px' }}>
-                  <div className="decant-config-header">
-                    <div className="decant-config-title">
-                      <FlaskIcon size={16} />
-                      <span>Unseal Bottle for Decanting</span>
-                    </div>
-                    <span className="decant-badge">perfume_openbottle</span>
-                  </div>
-
-                  <div className="sr-row-details" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', marginBottom: '14px' }}>
-                    <div className="pos-form-group" style={{ marginBottom: 0 }}>
-                      <label className="pos-label">Open Bottle Code <span style={{ color: 'var(--red-alert)' }}>*</span></label>
-                      <input
-                        type="text"
-                        className="pos-input"
-                        value={restockOpenBottleCode}
-                        onChange={(e) => setRestockOpenBottleCode(e.target.value)}
-                        style={{ fontFamily: 'monospace', fontWeight: 600 }}
-                        required
-                      />
-                    </div>
-
-                    <div className="pos-form-group" style={{ marginBottom: 0 }}>
-                      <label className="pos-label">Initial Volume (ml) <span style={{ color: 'var(--red-alert)' }}>*</span></label>
-                      <input
-                        type="number"
-                        step="0.1"
-                        min="1"
-                        className="pos-input"
-                        value={restockInitialMl}
-                        onChange={(e) => {
-                          setRestockInitialMl(e.target.value);
-                          setRestockBalanceMl(e.target.value);
-                        }}
-                        required
-                      />
-                    </div>
-
-                    <div className="pos-form-group" style={{ marginBottom: 0 }}>
-                      <label className="pos-label">Balance (ml) <span style={{ color: 'var(--red-alert)' }}>*</span></label>
-                      <input
-                        type="number"
-                        step="0.1"
-                        min="0"
-                        className="pos-input"
-                        value={restockBalanceMl}
-                        onChange={(e) => setRestockBalanceMl(e.target.value)}
-                        required
-                      />
-                    </div>
-
-                    <div className="pos-form-group" style={{ marginBottom: 0 }}>
-                      <label className="pos-label">Opened Date</label>
-                      <input
-                        type="date"
-                        className="pos-input"
-                        value={restockOpenedDate}
-                        onChange={(e) => setRestockOpenedDate(e.target.value)}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Deduct from sealed stock checkbox */}
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '13px', color: 'var(--text-main)', marginTop: '8px' }}>
-                    <input
-                      type="checkbox"
-                      checked={restockDeductSealedUnit}
-                      onChange={(e) => setRestockDeductSealedUnit(e.target.checked)}
-                      style={{ accentColor: 'var(--purple-brand)' }}
-                    />
-                    <span>
-                      Deduct 1 sealed unit from retail inventory stock ({currentSelectedItem?.stock || 0} → {Math.max(0, (currentSelectedItem?.stock || 0) - (restockDeductSealedUnit ? 1 : 0))} units)
-                    </span>
-                  </label>
-                </div>
-              )}
-            </>
-          )}
-
-          {/* Action Buttons */}
+            {/* Action Buttons */}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', borderTop: '1px solid #e8e2ee', paddingTop: '16px', marginTop: '16px' }}>
             <button
               type="submit"
@@ -2054,17 +1603,7 @@ const StockRegisterForm = ({
                 cursor: isSubmitting ? 'not-allowed' : 'pointer'
               }}
             >
-              <span>
-                {isSubmitting
-                  ? 'Saving...'
-                  : mode === 'new'
-                  ? offeringType === 'decant'
-                    ? 'Save Decant Fragrance'
-                    : 'Save Full Size Fragrance'
-                  : restockAction === 'decant'
-                  ? 'Confirm Open Bottle'
-                  : `Confirm Restock (+${restockQty} units)`}
-              </span>
+              <span>{isSubmitting ? 'Saving...' : 'Save'}</span>
             </button>
           </div>
         </form>

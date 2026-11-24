@@ -22,8 +22,6 @@ export const StockRegisterView = ({ catalog = [], onRestock, onRegisterStock }) 
   
   // Stock Register Modal state
   const [isRegisterModalOpen, setIsRegisterModalOpen] = useState(false);
-  const [modalMode, setModalMode] = useState('new'); // 'new' or 'restock'
-  const [selectedItemForModal, setSelectedItemForModal] = useState(null);
 
   const lowStockCount = catalog.filter(
     (item) => Number(item.stock ?? 0) <= Number(item.reorderLevel ?? 0)
@@ -45,9 +43,7 @@ export const StockRegisterView = ({ catalog = [], onRestock, onRegisterStock }) 
     return matchesSearch;
   });
 
-  const handleOpenRegisterModal = (mode = 'new', item = null) => {
-    setModalMode(mode);
-    setSelectedItemForModal(item);
+  const handleOpenRegisterModal = () => {
     setIsRegisterModalOpen(true);
   };
 
@@ -99,8 +95,8 @@ export const StockRegisterView = ({ catalog = [], onRestock, onRegisterStock }) 
           <button 
             type="button"
             className="action-btn-primary"
-            onClick={() => handleOpenRegisterModal('new')}
-            title="Register new fragrance or receive inventory batch"
+            onClick={handleOpenRegisterModal}
+            title="Register new fragrance or decant inventory"
           >
             <PlusIcon className="w-4 h-4" />
             <span>Register</span>
@@ -220,10 +216,10 @@ export const StockRegisterView = ({ catalog = [], onRestock, onRegisterStock }) 
                       <td>
                         <button
                           type="button"
-                          onClick={() => handleOpenRegisterModal('restock', item)}
+                          onClick={() => onRestock && onRestock(item.id, 10)}
                           className="action-btn-outline"
                           style={{ padding: '4px 12px', fontSize: '11.5px' }}
-                          title={`Restock inventory for ${item.name}`}
+                          title={`Restock +10 units for ${item.name}`}
                         >
                           + Restock
                         </button>
@@ -243,8 +239,6 @@ export const StockRegisterView = ({ catalog = [], onRestock, onRegisterStock }) 
         onClose={() => setIsRegisterModalOpen(false)}
         catalog={catalog}
         onRegisterStock={handleStockSubmitted}
-        initialMode={modalMode}
-        initialItem={selectedItemForModal}
       />
     </div>
   );
