@@ -1432,17 +1432,16 @@ const StockRegisterForm = ({
                       <table className="decant-tier-table" style={{ margin: 0 }}>
                         <thead>
                           <tr>
-                            <th style={{ width: '22%', padding: '5px 8px', fontSize: '11px' }}>Size (ml)</th>
-                            <th style={{ width: '30%', padding: '5px 8px', fontSize: '11px' }}>Sell Price</th>
-                            <th style={{ width: '26%', padding: '5px 8px', fontSize: '11px' }}>Vial / Label Cost</th>
-                            <th style={{ width: '14%', padding: '5px 8px', fontSize: '11px' }}>Status</th>
+                            <th style={{ width: '25%', padding: '5px 8px', fontSize: '11px' }}>Size (ml)</th>
+                            <th style={{ width: '37%', padding: '5px 8px', fontSize: '11px' }}>Sell Price</th>
+                            <th style={{ width: '30%', padding: '5px 8px', fontSize: '11px' }}>Vial / Label Cost</th>
                             <th style={{ width: '8%', padding: '5px 8px', textAlign: 'center' }}></th>
                           </tr>
                         </thead>
                         <tbody>
                           {decantSizes.length === 0 ? (
                             <tr>
-                              <td colSpan="5" style={{ textAlign: 'center', padding: '12px', color: 'var(--text-muted)', fontSize: '12px' }}>
+                              <td colSpan="4" style={{ textAlign: 'center', padding: '12px', color: 'var(--text-muted)', fontSize: '12px' }}>
                                 No decant sizes added. Use quick-add chips above to add sizes.
                               </td>
                             </tr>
@@ -1488,17 +1487,6 @@ const StockRegisterForm = ({
                                     placeholder="0"
                                     style={{ padding: '4px 6px', fontSize: '12px', height: '30px' }}
                                   />
-                                </td>
-                                <td style={{ padding: '4px 8px' }}>
-                                  <select
-                                    className="pos-select"
-                                    value={tier.status}
-                                    onChange={(e) => handleUpdateDecantTier(tier.id, 'status', e.target.value)}
-                                    style={{ padding: '4px 6px', fontSize: '11.5px', height: '30px' }}
-                                  >
-                                    <option value="ACTIVE">Active</option>
-                                    <option value="INACTIVE">Inactive</option>
-                                  </select>
                                 </td>
                                 <td style={{ textAlign: 'center', padding: '4px 8px' }}>
                                   <button
