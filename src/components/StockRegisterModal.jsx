@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { CloseIcon, PlusIcon, BoxStockIcon, ChevronDownIcon, CheckIcon, TrashIcon, FlaskIcon } from './Icons';
-import { API_BASE_URL, API_ENDPOINTS, apiFetch, getAccessToken } from '../config/api';
+import { API_BASE_URL, API_ENDPOINTS, apiFetch, getAccessToken, registerDecantStock } from '../config/api';
 
 // Categories list matching luxury perfumery standards
 const CATEGORIES = [
@@ -60,11 +60,56 @@ const formatNumberValue = (val) => {
   return parts.join('.');
 };
 
+// Helper to determine if stock deduction (1 sealed bottle) is required for decant:
+// Deducts 1 bottle if:
+// 1. No open bottle exists yet for this fragrance
+// 2. The remaining open bottle balance is 0 ml
+// 3. The total decant ml required (sum of decant sizes) exceeds the remaining balance (e.g. 50ml + 55ml = 105ml > 90ml balance)
+// 4. Any single decant size exceeds the remaining balance (e.g. 95ml size > 90ml balance)
+// Does NOT deduct if the existing balance is sufficient to cover the decant sizes.
+const calculateDecantStockDeduction = (perfume, balanceVal, sizesList) => {
+  const hasExistingOpenBottle = Boolean(
+    perfume?.openBottle?.code ||
+    perfume?.open_bottle?.code ||
+    (perfume?.openBottle?.balance_ml !== undefined && perfume?.openBottle?.balance_ml !== null) ||
+    (perfume?.open_bottle?.balance_ml !== undefined && perfume?.open_bottle?.balance_ml !== null) ||
+    (perfume?.balance_ml !== undefined && perfume?.balance_ml !== null) ||
+    (perfume?.balance !== undefined && perfume?.balance !== null)
+  );
+
+  // If perfume has no open bottle at all, opening for decant requires deducting 1 sealed bottle
+  if (!hasExistingOpenBottle) {
+    return true;
+  }
+
+  const parsedBal = parseFloat(balanceVal);
+  if (isNaN(parsedBal) || parsedBal <= 0) {
+    return true; // 0 ml left in open bottle -> must deduct a new sealed bottle
+  }
+
+  const validSizes = (sizesList || [])
+    .map((d) => parseFloat(d.size_ml))
+    .filter((n) => !isNaN(n) && n > 0);
+
+  if (validSizes.length === 0) {
+    return parsedBal < 5;
+  }
+
+  const totalDecantSize = validSizes.reduce((acc, curr) => acc + curr, 0);
+  const maxDecantSize = Math.max(...validSizes);
+
+  // Deduct 1 bottle when:
+  // - Total required decant volume exceeds available balance in open bottle (e.g. 50ml + 55ml = 105ml > 90ml balance)
+  // - Or any single portion size is larger than the available balance
+  return parsedBal < totalDecantSize || parsedBal < maxDecantSize;
+};
+
 export const StockRegisterModal = ({
   isOpen,
   onClose,
   catalog = [],
-  onRegisterStock
+  onRegisterStock,
+  editItem = null
 }) => {
   if (!isOpen) return null;
 
@@ -73,6 +118,7 @@ export const StockRegisterModal = ({
       onClose={onClose}
       catalog={catalog}
       onRegisterStock={onRegisterStock}
+      editItem={editItem}
     />
   );
 };
@@ -80,15 +126,17 @@ export const StockRegisterModal = ({
 const StockRegisterForm = ({
   onClose,
   catalog = [],
-  onRegisterStock
+  onRegisterStock,
+  editItem = null
 }) => {
-  
+  const isEditMode = Boolean(editItem);
+
   // Brands fetched from API
   const [brands, setBrands] = useState([]);
   const [brandsLoading, setBrandsLoading] = useState(false);
-  const [brand, setBrand] = useState('');
-  const [brandSyskey, setBrandSyskey] = useState('');
-  const [brandInput, setBrandInput] = useState('');
+  const [brand, setBrand] = useState(editItem?.brand || '');
+  const [brandSyskey, setBrandSyskey] = useState(editItem?.brand_syskey || '');
+  const [brandInput, setBrandInput] = useState(editItem?.brand || '');
   const [isBrandDropdownOpen, setIsBrandDropdownOpen] = useState(false);
   const [isCreatingBrand, setIsCreatingBrand] = useState(false);
   const [brandFeedback, setBrandFeedback] = useState(null); // { type: 'success' | 'error' | 'warning' | 'info', message: string }
@@ -259,58 +307,158 @@ const StockRegisterForm = ({
   };
 
   // Offering Type: 'full' (Full Size Bottle) | 'decant' (Decant Size)
-  const [offeringType, setOfferingType] = useState('full');
+  const [offeringType, setOfferingType] = useState(
+    editItem?.hasDecant || editItem?.offeringType === 'decant' ? 'decant' : 'full'
+  );
 
-  // New Fragrance Form State
-  const [name, setName] = useState('');
-  const [sku, setSku] = useState('');
-  const [category, setCategory] = useState(CATEGORIES[0]);
-  const [gender, setGender] = useState(GENDERS[0]);
-  const [concentration, setConcentration] = useState(CONCENTRATIONS[0].value);
-  const [size, setSize] = useState('100 ml');
-  const [originalPrice, setOriginalPrice] = useState('');
-  const [price, setPrice] = useState('');
-  const [stock, setStock] = useState('25');
-  const [reorderLevel, setReorderLevel] = useState('6');
-  const [status, setStatus] = useState('Active');
-  const [notes, setNotes] = useState('');
-  const [batchCode, setBatchCode] = useState('');
+  // Fragrance Form State
+  const [name, setName] = useState(editItem?.name || '');
+  const [sku, setSku] = useState(editItem?.sku || editItem?.code || '');
+  const [category, setCategory] = useState(editItem?.category || CATEGORIES[0]);
+  const [gender, setGender] = useState(editItem?.gender || GENDERS[0]);
+  const [concentration, setConcentration] = useState(
+    editItem?.concentration || editItem?.type || CONCENTRATIONS[0].value
+  );
+  const [size, setSize] = useState(
+    editItem?.size || (editItem?.size_ml ? `${editItem.size_ml} ml` : '100 ml')
+  );
+  const [originalPrice, setOriginalPrice] = useState(
+    editItem?.originalPrice !== undefined ? String(editItem.originalPrice) : (editItem?.original_price !== undefined ? String(editItem.original_price) : '')
+  );
+  const [price, setPrice] = useState(
+    editItem?.price !== undefined ? String(editItem.price) : (editItem?.sell_price !== undefined ? String(editItem.sell_price) : '')
+  );
+  const [stock, setStock] = useState(
+    editItem?.stock !== undefined ? String(editItem.stock) : (editItem?.qty !== undefined ? String(editItem.qty) : '25')
+  );
+  const [reorderLevel, setReorderLevel] = useState(
+    editItem?.reorderLevel !== undefined ? String(editItem.reorderLevel) : (editItem?.reorder_level !== undefined ? String(editItem.reorder_level) : '6')
+  );
+  const [status, setStatus] = useState(editItem?.status || 'Active');
+  const [notes, setNotes] = useState(editItem?.notes || '');
+  const [batchCode, setBatchCode] = useState(editItem?.batchCode || '');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Open Bottle (perfume_openbottle) Form State
-  const [openBottleCode, setOpenBottleCode] = useState('');
-  const [initialMl, setInitialMl] = useState('100');
-  const [balanceMl, setBalanceMl] = useState('100');
-  const [openedDate, setOpenedDate] = useState(() => new Date().toISOString().split('T')[0]);
-  const [openBottleStatus, setOpenBottleStatus] = useState('OPENED');
-  const [hasUserEditedOpenBottleCode, setHasUserEditedOpenBottleCode] = useState(false);
+  const [openBottleCode, setOpenBottleCode] = useState(editItem?.openBottle?.code || '');
+  const [initialMl, setInitialMl] = useState(
+    String(editItem?.openBottle?.initial_ml || editItem?.size_ml || '100')
+  );
+  const [balanceMl, setBalanceMl] = useState(
+    String(editItem?.openBottle?.balance_ml ?? editItem?.balance_ml ?? editItem?.size_ml ?? '100')
+  );
+  const [openedDate, setOpenedDate] = useState(() =>
+    editItem?.openBottle?.opened_date || new Date().toISOString().split('T')[0]
+  );
+  const [openBottleStatus, setOpenBottleStatus] = useState(
+    editItem?.openBottle?.status || 'OPENED'
+  );
+  const [hasUserEditedOpenBottleCode, setHasUserEditedOpenBottleCode] = useState(Boolean(editItem?.openBottle?.code));
 
   // Selected Perfume for Decant Offering Form
-  const [decantPerfumeId, setDecantPerfumeId] = useState(catalog[0]?.id || '');
-  const [deductSealedBottle, setDeductSealedBottle] = useState(true);
+  const [decantPerfumeId, setDecantPerfumeId] = useState(
+    editItem?.perfume_id || editItem?.id || editItem?.syskey || catalog[0]?.perfume_id || catalog[0]?.id || catalog[0]?.syskey || ''
+  );
 
   // Selected decant item helper
-  const selectedDecantPerfume = catalog.find((p) => p.id === decantPerfumeId) || catalog[0] || null;
+  const selectedDecantPerfume =
+    (editItem && (editItem.perfume_id || editItem.id))
+      ? editItem
+      : (catalog.find(
+          (p) =>
+            String(p.perfume_id) === String(decantPerfumeId) ||
+            String(p.id) === String(decantPerfumeId) ||
+            String(p.syskey) === String(decantPerfumeId)
+        ) || catalog[0] || null);
+
+  // Decant Sizes (perfume_decantprice) Form State
+  const [decantSizes, setDecantSizes] = useState(() => {
+    if (Array.isArray(editItem?.decantPrices) && editItem.decantPrices.length > 0) {
+      return editItem.decantPrices.map((d, i) => ({
+        id: `ds-${d.size_ml || i}-${Date.now()}`,
+        size_ml: d.size_ml,
+        sell_price: d.sell_price,
+        container_cost: d.container_cost !== undefined ? d.container_cost : 0,
+        status: d.status || 'ACTIVE'
+      }));
+    }
+    return [
+      { id: 'ds-5', size_ml: 5, sell_price: '', container_cost: 0, status: 'ACTIVE' },
+      { id: 'ds-10', size_ml: 10, sell_price: '', container_cost: 0, status: 'ACTIVE' }
+    ];
+  });
+
+  const [deductSealedBottle, setDeductSealedBottle] = useState(() => {
+    const initItem = editItem || catalog[0];
+    const bal = initItem?.openBottle?.balance_ml ?? initItem?.balance_ml ?? 0;
+    return calculateDecantStockDeduction(initItem, bal, [{ size_ml: 5 }]);
+  });
+
+  // Automatically check decant size against balance:
+  // If decant size is less than or equal to balance, don't deduct bottle.
+  // Only deduct when balance is lower than decant size.
+  useEffect(() => {
+    if (offeringType === 'decant' && selectedDecantPerfume) {
+      const shouldDeduct = calculateDecantStockDeduction(
+        selectedDecantPerfume,
+        balanceMl,
+        decantSizes
+      );
+      setDeductSealedBottle(shouldDeduct);
+    }
+  }, [offeringType, selectedDecantPerfume, balanceMl, decantSizes]);
 
   useEffect(() => {
     if (catalog.length > 0 && !decantPerfumeId) {
       const first = catalog[0];
-      setDecantPerfumeId(first.id);
+      const firstId = first.perfume_id || first.id || first.syskey || '';
+      setDecantPerfumeId(firstId);
       const numMl = first.size_ml || parseFloat(String(first.size || '').replace(/[^0-9.]/g, '')) || 100;
-      setInitialMl(String(numMl));
-      setBalanceMl(String(numMl));
-      setOpenBottleCode(`${first.sku || 'PERF'}-OB001`);
+      const bottleBalance =
+        first.openBottle?.balance_ml ??
+        first.open_bottle?.balance_ml ??
+        first.balance_ml ??
+        first.balance ??
+        numMl;
+      const bottleInitial =
+        first.openBottle?.initial_ml ??
+        first.open_bottle?.initial_ml ??
+        first.initial_ml ??
+        numMl;
+      setInitialMl(String(bottleInitial));
+      setBalanceMl(String(bottleBalance));
+      const skuCode = first.sku || first.code || 'PERF';
+      const bottleCode = first.openBottle?.code || first.open_bottle?.code || `${skuCode}-OB001`;
+      setOpenBottleCode(bottleCode);
     }
   }, [catalog, decantPerfumeId]);
 
   const handleDecantPerfumeSelect = (id) => {
     setDecantPerfumeId(id);
-    const found = catalog.find((p) => p.id === id);
+    const found = catalog.find(
+      (p) =>
+        String(p.perfume_id) === String(id) ||
+        String(p.id) === String(id) ||
+        String(p.syskey) === String(id)
+    );
     if (found) {
       const numMl = found.size_ml || parseFloat(String(found.size || '').replace(/[^0-9.]/g, '')) || 100;
-      setInitialMl(String(numMl));
-      setBalanceMl(String(numMl));
-      setOpenBottleCode(`${found.sku || 'PERF'}-OB001`);
+      const bottleBalance =
+        found.openBottle?.balance_ml ??
+        found.open_bottle?.balance_ml ??
+        found.balance_ml ??
+        found.balance ??
+        numMl;
+      const bottleInitial =
+        found.openBottle?.initial_ml ??
+        found.open_bottle?.initial_ml ??
+        found.initial_ml ??
+        numMl;
+      setInitialMl(String(bottleInitial));
+      setBalanceMl(String(bottleBalance));
+      const skuCode = found.sku || found.code || 'PERF';
+      const bottleCode = found.openBottle?.code || found.open_bottle?.code || `${skuCode}-OB001`;
+      setOpenBottleCode(bottleCode);
       setHasUserEditedOpenBottleCode(false);
       if (found.decantPrices && found.decantPrices.length > 0) {
         setDecantSizes(
@@ -318,19 +466,13 @@ const StockRegisterForm = ({
             id: `ds-${d.size_ml || i}-${Date.now()}`,
             size_ml: d.size_ml,
             sell_price: d.sell_price,
-            container_cost: d.container_cost || 0,
+            container_cost: d.container_cost !== undefined ? d.container_cost : 0,
             status: d.status || 'ACTIVE'
           }))
         );
       }
     }
   };
-
-  // Decant Sizes (perfume_decantprice) Form State
-  const [decantSizes, setDecantSizes] = useState([
-    { id: 'ds-5', size_ml: 5, sell_price: '', container_cost: 0, status: 'ACTIVE' },
-    { id: 'ds-10', size_ml: 10, sell_price: '', container_cost: 0, status: 'ACTIVE' }
-  ]);
 
   const DECANT_PRESETS = [2, 5, 10, 15, 20, 30];
 
@@ -479,58 +621,60 @@ const StockRegisterForm = ({
 
         setIsSubmitting(true);
         try {
+          const targetPerfumeId =
+            selectedDecantPerfume?.perfume_id ||
+            selectedDecantPerfume?.id ||
+            selectedDecantPerfume?.syskey ||
+            decantPerfumeId;
+
           const decantPayload = {
-            perfume_id: selectedDecantPerfume.id || selectedDecantPerfume.autoid || selectedDecantPerfume.syskey,
+            perfume_id: targetPerfumeId,
             bottle: {
               code: finalOpenBottleCode,
-              initial_ml: parsedInitialMl,
-              balance_ml: parsedBalanceMl,
+              initial_ml: Number(parsedInitialMl),
+              balance_ml: Number(parsedBalanceMl),
               opened_date: openedDate || new Date().toISOString().split('T')[0],
               status: openBottleStatus || 'OPENED'
             },
-            prices: decantSizes.map(d => ({
-              size_ml: parseFloat(d.size_ml),
-              sell_price: parseFloat(d.sell_price) || 0,
-              container_cost: parseFloat(d.container_cost) || 0,
+            prices: decantSizes.map((d) => ({
+              size_ml: Number(d.size_ml),
+              sell_price: Number(d.sell_price) || 0,
+              container_cost: d.container_cost !== '' && d.container_cost !== undefined ? Number(d.container_cost) : 0,
               status: d.status || 'ACTIVE'
             })),
             deduct_stock: Boolean(deductSealedBottle)
           };
 
-          const token = getAuthToken();
-          const headers = { 'Content-Type': 'application/json' };
-          if (token) headers['Authorization'] = `Bearer ${token}`;
-
-          const res = await apiFetch(API_ENDPOINTS.DECANT_REGISTER, {
-            method: 'POST',
-            headers,
-            body: JSON.stringify(decantPayload)
-          });
-
+          const res = await registerDecantStock(decantPayload);
           const json = await res.json().catch(() => ({}));
 
-          if (res.ok && json.success !== false) {
-            if (onRegisterStock) {
-              onRegisterStock({
-                isExisting: true,
-                isOpenBottleOnly: true,
-                existingId: selectedDecantPerfume.id,
-                name: selectedDecantPerfume.name,
-                deductSealedUnit: deductSealedBottle,
-                hasDecant: true,
-                openBottle: decantPayload.bottle,
-                decantPrices: decantPayload.prices,
-                notes: notes.trim()
-              });
-            }
-            onClose();
-          } else {
-            const errMsg = json.message || json.error || 'Failed to register decant perfume.';
+          if (!res.ok || json.success === false) {
+            const errMsg = json.error || json.message || 'Failed to register decant stock on server.';
             setError(errMsg);
+            return;
           }
+
+          const registeredBottle = json.data?.bottle || json.bottle || decantPayload.bottle;
+          const registeredPrices = json.data?.prices || json.prices || decantPayload.prices;
+
+          if (onRegisterStock) {
+            onRegisterStock({
+              isExisting: true,
+              isOpenBottleOnly: true,
+              existingId: selectedDecantPerfume?.id || targetPerfumeId,
+              perfume_id: targetPerfumeId,
+              name: selectedDecantPerfume?.name || 'Decant Bottle',
+              deductSealedUnit: Boolean(deductSealedBottle),
+              hasDecant: true,
+              openBottle: registeredBottle,
+              decantPrices: registeredPrices,
+              notes: notes.trim()
+            });
+          }
+          onClose();
         } catch (err) {
           console.error('Error submitting decant offering:', err);
-          setError(err.message || 'Failed to configure decant bottle. Please try again.');
+          setError(err?.message || 'Failed to configure decant bottle. Please try again.');
         } finally {
           setIsSubmitting(false);
         }
@@ -646,21 +790,36 @@ const StockRegisterForm = ({
           headers['Authorization'] = `Bearer ${token}`;
         }
 
-        const res = await apiFetch(API_ENDPOINTS.PERFUMES, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify(payload)
-        });
+        let res;
+        const editId = isEditMode ? (editItem.perfume_id || editItem.id || editItem.syskey) : null;
+        if (isEditMode) {
+          res = await apiFetch(`${API_ENDPOINTS.PERFUMES}/${encodeURIComponent(editId)}`, {
+            method: 'PUT',
+            headers,
+            body: JSON.stringify(payload)
+          });
+        } else {
+          res = await apiFetch(API_ENDPOINTS.PERFUMES, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(payload)
+          });
+        }
 
         const json = await res.json().catch(() => ({}));
 
         if (res.ok && json.success !== false) {
           const responseData = json.data || {};
+          const targetId = isEditMode ? editId : (responseData.id || responseData.syskey || `perf-${Date.now()}`);
           if (onRegisterStock) {
             onRegisterStock({
-              id: responseData.id || responseData.syskey || `perf-${Date.now()}`,
+              ...(isEditMode ? editItem : {}),
+              id: targetId,
+              perfume_id: targetId,
               syskey: responseData.syskey || finalBrandSyskey,
-              isExisting: false,
+              isExisting: isEditMode,
+              isEdit: isEditMode,
+              existingId: targetId,
               name: name.trim(),
               sku: finalSku,
               code: finalSku,
@@ -690,7 +849,7 @@ const StockRegisterForm = ({
           }
           onClose();
         } else {
-          const errMsg = json.error || json.message || 'Failed to register fragrance on server.';
+          const errMsg = json.error || json.message || (isEditMode ? 'Failed to update fragrance on server.' : 'Failed to register fragrance on server.');
           setError(errMsg);
         }
       } catch (err) {
@@ -720,9 +879,15 @@ const StockRegisterForm = ({
         })) : [];
 
         if (onRegisterStock) {
+          const editId = isEditMode ? (editItem.perfume_id || editItem.id || editItem.syskey) : null;
+          const targetId = isEditMode ? editId : `perf-${Date.now()}`;
           onRegisterStock({
-            id: `perf-${Date.now()}`,
-            isExisting: false,
+            ...(isEditMode ? editItem : {}),
+            id: targetId,
+            perfume_id: targetId,
+            isExisting: isEditMode,
+            isEdit: isEditMode,
+            existingId: targetId,
             name: name.trim(),
             sku: finalSku,
             code: finalSku,
@@ -780,8 +945,13 @@ const StockRegisterForm = ({
             </span>
             <h2 className="modal-title" style={{ fontSize: '20px', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '8px' }}>
               <BoxStockIcon className="w-5 h-5" style={{ color: 'var(--purple-brand)' }} />
-              <span>Stock Register</span>
+              <span>{isEditMode ? `Edit Fragrance` : 'Stock Register'}</span>
             </h2>
+            {isEditMode && editItem?.name && (
+              <p className="card-subtitle" style={{ fontSize: '12px', marginTop: '2px' }}>
+                Editing <strong>{editItem.name}</strong> ({editItem.sku || 'No SKU'})
+              </p>
+            )}
           </div>
           <button className="modal-close-btn" onClick={onClose} title="Close modal">
             <CloseIcon className="w-4 h-4" />
@@ -834,9 +1004,22 @@ const StockRegisterForm = ({
                       setError('');
                       if (selectedDecantPerfume) {
                         const numMl = selectedDecantPerfume.size_ml || parseFloat(String(selectedDecantPerfume.size || '').replace(/[^0-9.]/g, '')) || 100;
-                        setInitialMl(String(numMl));
-                        setBalanceMl(String(numMl));
-                        setOpenBottleCode(`${selectedDecantPerfume.sku || 'PERF'}-OB001`);
+                        const bottleBalance =
+                          selectedDecantPerfume.openBottle?.balance_ml ??
+                          selectedDecantPerfume.open_bottle?.balance_ml ??
+                          selectedDecantPerfume.balance_ml ??
+                          selectedDecantPerfume.balance ??
+                          numMl;
+                        const bottleInitial =
+                          selectedDecantPerfume.openBottle?.initial_ml ??
+                          selectedDecantPerfume.open_bottle?.initial_ml ??
+                          selectedDecantPerfume.initial_ml ??
+                          numMl;
+                        setInitialMl(String(bottleInitial));
+                        setBalanceMl(String(bottleBalance));
+                        const skuCode = selectedDecantPerfume.sku || selectedDecantPerfume.code || 'PERF';
+                        const bottleCode = selectedDecantPerfume.openBottle?.code || selectedDecantPerfume.open_bottle?.code || `${skuCode}-OB001`;
+                        setOpenBottleCode(bottleCode);
                       }
                     }}
                   >
@@ -1258,11 +1441,14 @@ const StockRegisterForm = ({
                           {catalog.length === 0 ? (
                             <option value="">No perfumes available in catalog</option>
                           ) : (
-                            catalog.map((item) => (
-                              <option key={item.id} value={item.id}>
-                                {item.name} ({item.sku || 'No SKU'}) — {formatNumberValue(item.stock)} in stock
-                              </option>
-                            ))
+                            catalog.map((item) => {
+                              const itemKey = item.perfume_id || item.id || item.syskey;
+                              return (
+                                <option key={itemKey} value={itemKey}>
+                                  {item.name} ({item.sku || item.code || 'No SKU'}) — {formatNumberValue(item.stock ?? item.qty)} in stock
+                                </option>
+                              );
+                            })
                           )}
                         </select>
                         <div className="pos-select-icon">
@@ -1323,7 +1509,13 @@ const StockRegisterForm = ({
                         onChange={(e) => {
                           const v = e.target.value;
                           setInitialMl(v);
-                          if (balanceMl === initialMl) setBalanceMl(v);
+                          const hasExistingBottleBalance =
+                            selectedDecantPerfume?.openBottle?.balance_ml !== undefined ||
+                            selectedDecantPerfume?.open_bottle?.balance_ml !== undefined ||
+                            selectedDecantPerfume?.balance_ml !== undefined;
+                          if (!hasExistingBottleBalance) {
+                            setBalanceMl(v);
+                          }
                         }}
                         placeholder="100"
                         required
@@ -1338,12 +1530,20 @@ const StockRegisterForm = ({
                         type="number"
                         step="0.1"
                         min="0"
-                        max={initialMl || 999}
                         className="pos-input"
                         value={balanceMl}
-                        onChange={(e) => setBalanceMl(e.target.value)}
+                        disabled
+                        readOnly
                         placeholder="100"
-                        required
+                        style={{
+                          backgroundColor: '#f8f6fb',
+                          color: 'var(--text-muted, #7e738c)',
+                          cursor: 'not-allowed',
+                          opacity: 0.9,
+                          border: '1px solid #e2d9eb',
+                          fontWeight: 600
+                        }}
+                        title="Balance ml value of selected perfume (read-only)"
                       />
                     </div>
 
@@ -1360,20 +1560,28 @@ const StockRegisterForm = ({
 
                     <div className="pos-form-group" style={{ marginBottom: 0 }}>
                       <label className="pos-label">Stock Deduction</label>
-                      <label style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '8px',
-                        height: '42px',
-                        background: '#faf7fc',
-                        border: '1px solid #e2d9eb',
-                        borderRadius: '8px',
-                        padding: '0 10px',
-                        cursor: 'pointer',
-                        fontSize: '12px',
-                        color: 'var(--text-main)',
-                        userSelect: 'none'
-                      }}>
+                      <label
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '8px',
+                          height: '42px',
+                          background: deductSealedBottle ? '#faf7fc' : '#f9fafb',
+                          border: deductSealedBottle ? '1px solid #d4c5e2' : '1px solid #e5e7eb',
+                          borderRadius: '8px',
+                          padding: '0 10px',
+                          cursor: 'pointer',
+                          fontSize: '12px',
+                          color: deductSealedBottle ? 'var(--text-main)' : 'var(--text-secondary, #6b7280)',
+                          userSelect: 'none',
+                          transition: 'all 0.15s ease'
+                        }}
+                        title={
+                          deductSealedBottle
+                            ? 'Decant portion requirements exceed existing bottle balance — 1 sealed bottle will be opened & deducted'
+                            : 'Existing bottle balance is sufficient to cover decant sizes — no sealed bottle deduction needed'
+                        }
+                      >
                         <input
                           type="checkbox"
                           checked={deductSealedBottle}
@@ -1538,7 +1746,7 @@ const StockRegisterForm = ({
                 cursor: isSubmitting ? 'not-allowed' : 'pointer'
               }}
             >
-              <span>{isSubmitting ? 'Saving...' : 'Save'}</span>
+              <span>{isSubmitting ? 'Saving...' : (isEditMode ? 'Update' : 'Save')}</span>
             </button>
           </div>
         </form>

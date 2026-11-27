@@ -87,58 +87,7 @@ export const initialDashboardData = {
       percent: 40
     }
   ],
-  recentInvoices: [
-    {
-      id: "INV-2026-01284",
-      time: "20:41",
-      customer: "Hnin Wai",
-      items: 5,
-      total: "$316.26",
-      rawTotal: 316.26,
-      payment: "Card",
-      status: "Paid"
-    },
-    {
-      id: "INV-2026-01283",
-      time: "20:12",
-      customer: "Walk-in",
-      items: 1,
-      total: "$128.00",
-      rawTotal: 128.00,
-      payment: "Cash",
-      status: "Paid"
-    },
-    {
-      id: "INV-2026-01282",
-      time: "19:55",
-      customer: "Thiri Aung",
-      items: 2,
-      total: "$170.00",
-      rawTotal: 170.00,
-      payment: "Card",
-      status: "Paid"
-    },
-    {
-      id: "INV-2026-01281",
-      time: "19:30",
-      customer: "Walk-in",
-      items: 3,
-      total: "$214.50",
-      rawTotal: 214.50,
-      payment: "Mobile pay",
-      status: "Pending"
-    },
-    {
-      id: "INV-2026-01280",
-      time: "18:47",
-      customer: "Ko Zaw",
-      items: 1,
-      total: "$74.00",
-      rawTotal: 74.00,
-      payment: "Cash",
-      status: "Refunded"
-    }
-  ],
+  recentInvoices: [],
   lowStockAlerts: [
     {
       id: "low-1",

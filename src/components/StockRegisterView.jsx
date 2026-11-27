@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { PlusIcon, BoxStockIcon } from './Icons';
+import { PlusIcon, BoxStockIcon, EditIcon, TrashIcon, CloseIcon } from './Icons';
 import { StockRegisterModal } from './StockRegisterModal';
+import { StockDetailModal } from './StockDetailModal';
 
 // Helper to format numeric values with comma separators, without $ and without trailing .00
 const formatNumberValue = (val) => {
@@ -16,12 +17,20 @@ const formatNumberValue = (val) => {
   return parts.join('.');
 };
 
-export const StockRegisterView = ({ catalog = [], onRestock, onRegisterStock }) => {
+export const StockRegisterView = ({ catalog = [], invoices = [], onRestock, onRegisterStock, onDeleteStock }) => {
   const [filter, setFilter] = useState('all');
   const [search, setSearch] = useState('');
   
-  // Stock Register Modal state
+  // Stock Register & Edit Modal state
   const [isRegisterModalOpen, setIsRegisterModalOpen] = useState(false);
+  const [editingItem, setEditingItem] = useState(null);
+
+  // Stock Detail Modal state
+  const [selectedItem, setSelectedItem] = useState(null);
+
+  // Delete confirmation modal state
+  const [deletingItem, setDeletingItem] = useState(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   const lowStockCount = catalog.filter(
     (item) => Number(item.stock ?? 0) <= Number(item.reorderLevel ?? 0)
@@ -44,7 +53,30 @@ export const StockRegisterView = ({ catalog = [], onRestock, onRegisterStock }) 
   });
 
   const handleOpenRegisterModal = () => {
+    setEditingItem(null);
     setIsRegisterModalOpen(true);
+  };
+
+  const handleOpenEditModal = (item) => {
+    setEditingItem(item);
+    setIsRegisterModalOpen(true);
+  };
+
+  const handleOpenDeleteModal = (item) => {
+    setDeletingItem(item);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deletingItem) return;
+    setIsDeleting(true);
+    try {
+      if (onDeleteStock) {
+        await onDeleteStock(deletingItem.id, deletingItem);
+      }
+    } finally {
+      setIsDeleting(false);
+      setDeletingItem(null);
+    }
   };
 
   const handleStockSubmitted = (stockData) => {
@@ -59,7 +91,7 @@ export const StockRegisterView = ({ catalog = [], onRestock, onRegisterStock }) 
     <div className="dashboard-content-wrapper">
       <header className="dashboard-header">
         <div className="header-left">
-          <span className="header-eyebrow">Inventory Management · Main boutique</span>
+          <span className="header-eyebrow">Inventory Ledger · Main boutique</span>
           <h1 className="dashboard-title">Stock</h1>
         </div>
 
@@ -116,14 +148,13 @@ export const StockRegisterView = ({ catalog = [], onRestock, onRegisterStock }) 
                 <th className="col-orig-price">Original Price</th>
                 <th className="col-price">Price</th>
                 <th className="col-stock">In Stock</th>
-                <th className="col-reorder">Reorder Level</th>
-                <th>Action</th>
+                <th style={{ textAlign: 'center', width: '100px' }}>Action</th>
               </tr>
             </thead>
             <tbody>
               {filteredCatalog.length === 0 ? (
                 <tr>
-                  <td colSpan="9" style={{ textAlign: 'center', padding: search.trim() ? '36px 20px' : '40px 20px', color: 'var(--text-muted)' }}>
+                  <td colSpan="8" style={{ textAlign: 'center', padding: search.trim() ? '36px 20px' : '40px 20px', color: 'var(--text-muted)' }}>
                     {search.trim() ? (
                       <div style={{ fontSize: '14px', color: 'var(--text-secondary)', fontWeight: 500 }}>
                         No inventory items found
@@ -141,7 +172,7 @@ export const StockRegisterView = ({ catalog = [], onRestock, onRegisterStock }) 
                         </div>
                         <button
                           type="button"
-                          onClick={() => handleOpenRegisterModal('new')}
+                          onClick={handleOpenRegisterModal}
                           className="action-btn-primary"
                           style={{ marginTop: '6px', fontSize: '12px', padding: '6px 16px' }}
                         >
@@ -158,7 +189,12 @@ export const StockRegisterView = ({ catalog = [], onRestock, onRegisterStock }) 
                   const isLowStock = item.stock > 0 && item.stock <= item.reorderLevel;
 
                   return (
-                    <tr key={item.id}>
+                    <tr
+                      key={item.id}
+                      onClick={() => setSelectedItem(item)}
+                      style={{ cursor: 'pointer' }}
+                      title={`View ${item.name} stock & decant details`}
+                    >
                       <td>
                         <div>
                           <div style={{ fontWeight: 600, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
@@ -212,17 +248,50 @@ export const StockRegisterView = ({ catalog = [], onRestock, onRegisterStock }) 
                           {formatNumberValue(item.stock)} units
                         </span>
                       </td>
-                      <td className="col-reorder" style={{ color: 'var(--text-muted)' }}>{formatNumberValue(item.reorderLevel)} units</td>
-                      <td>
-                        <button
-                          type="button"
-                          onClick={() => onRestock && onRestock(item.id, 10)}
-                          className="action-btn-outline"
-                          style={{ padding: '4px 12px', fontSize: '11.5px' }}
-                          title={`Restock +10 units for ${item.name}`}
-                        >
-                          + Restock
-                        </button>
+                      <td style={{ whiteSpace: 'nowrap', textAlign: 'center' }}>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleOpenEditModal(item);
+                            }}
+                            className="action-btn-outline"
+                            style={{
+                              padding: '6px',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              color: 'var(--purple-brand)',
+                              borderColor: '#d8cfe6'
+                            }}
+                            title={`Edit ${item.name}`}
+                            aria-label={`Edit ${item.name}`}
+                          >
+                            <EditIcon size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleOpenDeleteModal(item);
+                            }}
+                            className="action-btn-outline"
+                            style={{
+                              padding: '6px',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              color: '#dc2626',
+                              borderColor: '#fca5a5',
+                              background: '#fff5f5'
+                            }}
+                            title={`Delete ${item.name}`}
+                            aria-label={`Delete ${item.name}`}
+                          >
+                            <TrashIcon size={14} />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -233,13 +302,130 @@ export const StockRegisterView = ({ catalog = [], onRestock, onRegisterStock }) 
         </div>
       </div>
 
-      {/* Stock Register Modal */}
+      {/* Stock Detail Modal */}
+      <StockDetailModal
+        isOpen={Boolean(selectedItem)}
+        onClose={() => setSelectedItem(null)}
+        item={selectedItem}
+        invoices={invoices}
+        onEdit={handleOpenEditModal}
+      />
+
+      {/* Stock Register / Edit Modal */}
       <StockRegisterModal
         isOpen={isRegisterModalOpen}
-        onClose={() => setIsRegisterModalOpen(false)}
+        onClose={() => {
+          setIsRegisterModalOpen(false);
+          setEditingItem(null);
+        }}
         catalog={catalog}
         onRegisterStock={handleStockSubmitted}
+        editItem={editingItem}
       />
+
+      {/* Delete Confirmation Modal */}
+      {deletingItem && (
+        <div className="modal-overlay" onClick={() => !isDeleting && setDeletingItem(null)} style={{ zIndex: 1050 }}>
+          <div
+            className="modal-card logout-modal-card"
+            onClick={(e) => e.stopPropagation()}
+            style={{ maxWidth: '440px' }}
+          >
+            <div className="modal-header">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                <div
+                  style={{
+                    width: '38px',
+                    height: '38px',
+                    borderRadius: '10px',
+                    background: '#fef2f2',
+                    color: '#dc2626',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center'
+                  }}
+                >
+                  <TrashIcon size={18} />
+                </div>
+                <div>
+                  <h2 className="modal-title" style={{ fontSize: '18px', color: '#111827' }}>Delete Fragrance</h2>
+                  <p className="card-subtitle">Permanent inventory removal</p>
+                </div>
+              </div>
+              <button
+                className="modal-close-btn"
+                onClick={() => !isDeleting && setDeletingItem(null)}
+                aria-label="Close modal"
+                disabled={isDeleting}
+              >
+                <CloseIcon className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="logout-modal-body" style={{ paddingTop: '8px' }}>
+              <p style={{ color: 'var(--text-secondary)', fontSize: '13.5px', lineHeight: 1.5, marginBottom: '14px' }}>
+                Are you sure you want to delete <strong>{deletingItem.name}</strong> ({deletingItem.sku || 'No SKU'})? This will permanently remove it from your stock catalog.
+              </p>
+
+              <div
+                style={{
+                  background: '#faf7fc',
+                  border: '1px solid #e8e2ee',
+                  borderRadius: '8px',
+                  padding: '10px 14px',
+                  marginBottom: '18px',
+                  fontSize: '12.5px'
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
+                  <span style={{ color: 'var(--text-muted)' }}>Stock Level:</span>
+                  <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>{formatNumberValue(deletingItem.stock)} units</span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ color: 'var(--text-muted)' }}>Concentration & Size:</span>
+                  <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>
+                    {deletingItem.concentration || deletingItem.type || 'EDP'} · {deletingItem.size || '100 ml'}
+                  </span>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+                <button
+                  type="button"
+                  className="action-btn-outline"
+                  onClick={() => setDeletingItem(null)}
+                  disabled={isDeleting}
+                  style={{ padding: '8px 16px', fontSize: '13px' }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmDelete}
+                  disabled={isDeleting}
+                  style={{
+                    padding: '8px 18px',
+                    fontSize: '13px',
+                    fontWeight: 600,
+                    borderRadius: '8px',
+                    border: 'none',
+                    background: '#dc2626',
+                    color: '#ffffff',
+                    cursor: isDeleting ? 'not-allowed' : 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    opacity: isDeleting ? 0.7 : 1
+                  }}
+                >
+                  <TrashIcon size={14} />
+                  <span>{isDeleting ? 'Deleting...' : 'Confirm Delete'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

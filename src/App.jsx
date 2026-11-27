@@ -253,7 +253,8 @@ export default function App() {
         const rawList = Array.isArray(json.data) ? json.data : (Array.isArray(json) ? json : null);
         if (rawList && rawList.length > 0) {
           const normalized = rawList.map((item) => ({
-            id: item.id || item.syskey || `perf-${item.code || item.sku || Date.now()}`,
+            id: item.perfume_id || item.id || item.syskey || `perf-${item.code || item.sku || Date.now()}`,
+            perfume_id: item.perfume_id || item.id || item.syskey || '',
             syskey: item.syskey || '',
             name: item.name || 'Unnamed Fragrance',
             brand: item.brand || item.brand_name || '',
@@ -273,7 +274,11 @@ export default function App() {
             category: item.category || 'Fragrance',
             gender: item.gender || 'Unisex',
             status: item.status || 'Active',
-            notes: item.notes || ''
+            notes: item.notes || '',
+            hasDecant: Boolean(item.hasDecant || item.has_decant || item.open_bottle || item.openBottle || (item.decant_prices && item.decant_prices.length > 0) || (item.decantPrices && item.decantPrices.length > 0)),
+            openBottle: item.openBottle || item.open_bottle || null,
+            balance_ml: item.balance_ml ?? item.balance ?? item.openBottle?.balance_ml ?? item.open_bottle?.balance_ml ?? null,
+            decantPrices: item.decantPrices || item.decant_prices || []
           }));
           setCatalog(normalized);
         }
@@ -283,11 +288,58 @@ export default function App() {
     }
   }, []);
 
+  // Fetch real invoices from backend API
+  const fetchInvoicesList = useCallback(async () => {
+    try {
+      const res = await apiFetch(API_ENDPOINTS.INVOICES, { method: 'GET' });
+      if (res.ok) {
+        const json = await res.json().catch(() => ({}));
+        const rawList = Array.isArray(json.data) ? json.data : (Array.isArray(json) ? json : []);
+        const normalized = rawList.map((inv, idx) => {
+          const rawLineItems = inv.lineItems || inv.line_items || inv.items_detail || [];
+          const rawTotalNum = Number(inv.rawTotal ?? inv.total_amount ?? inv.grand_total ?? inv.total ?? 0);
+          const formattedTotal =
+            typeof inv.total === 'string' && isNaN(Number(inv.total))
+              ? inv.total
+              : `${rawTotalNum.toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(rawTotalNum) ? 0 : 2, maximumFractionDigits: 2 })} Ks`;
+          const itemCount =
+            inv.items !== undefined && !Array.isArray(inv.items)
+              ? Number(inv.items)
+              : Array.isArray(rawLineItems)
+                ? rawLineItems.reduce((sum, li) => sum + (Number(li.qty ?? li.quantity ?? 1) || 1), 0)
+                : 0;
+
+          return {
+            id: inv.invoice_no || inv.invoice_id || inv.id || inv.syskey || `INV-${idx + 1}`,
+            time: inv.time || (inv.created_at ? String(inv.created_at).slice(11, 16) : '—'),
+            date: inv.date || inv.issue_date || '',
+            customer: inv.customer || inv.customer_name || 'Walk-in',
+            customerContact: inv.customerContact || inv.customer_contact || inv.phone || '',
+            items: itemCount,
+            total: formattedTotal,
+            rawTotal: rawTotalNum,
+            payment: inv.payment || inv.payment_method || 'Cash',
+            status: inv.status || 'Paid',
+            notes: inv.notes || '',
+            lineItems: Array.isArray(rawLineItems) ? rawLineItems : []
+          };
+        });
+        setDashboardData((prev) => ({
+          ...prev,
+          recentInvoices: normalized
+        }));
+      }
+    } catch (err) {
+      console.warn('Could not fetch invoices from API:', err);
+    }
+  }, []);
+
   useEffect(() => {
     if (currentUser) {
       fetchPerfumesList();
+      fetchInvoicesList();
     }
-  }, [currentUser, fetchPerfumesList]);
+  }, [currentUser, fetchPerfumesList, fetchInvoicesList]);
 
   // Login handler
   const handleLogin = (user, remember) => {
@@ -380,14 +432,40 @@ export default function App() {
 
   // Handler for creating a new boutique invoice from Invoices view
   const handleAddInvoice = (newInvoiceData) => {
-    // 1. Update stock in catalog for any lineItems
+    // 1. Update stock in catalog for any lineItems (whole bottles vs decants)
     if (Array.isArray(newInvoiceData.lineItems)) {
       setCatalog(prev => prev.map(p => {
-        const line = newInvoiceData.lineItems.find(li => li.perfumeId === p.id || li.name === p.name);
-        if (line && line.qty > 0) {
-          return { ...p, stock: Math.max(0, p.stock - line.qty) };
-        }
-        return p;
+        const matchingLines = newInvoiceData.lineItems.filter(
+          li => (li.perfumeId && (li.perfumeId === p.id || li.perfumeId === p.perfume_id)) || (!li.perfumeId && li.name === p.name)
+        );
+        if (matchingLines.length === 0) return p;
+
+        let nextStock = p.stock;
+        let nextBalanceMl = p.openBottle?.balance_ml ?? p.balance_ml;
+
+        matchingLines.forEach(line => {
+          const qty = Number(line.qty) || 0;
+          if (qty <= 0) return;
+
+          if (line.isDecant || line.type === 'decant') {
+            const usedMl = qty * (Number(line.size_ml) || 0);
+            if (nextBalanceMl !== undefined && nextBalanceMl !== null && usedMl > 0) {
+              nextBalanceMl = Math.max(0, Number(nextBalanceMl) - usedMl);
+            }
+          } else {
+            nextStock = Math.max(0, nextStock - qty);
+          }
+        });
+
+        return {
+          ...p,
+          stock: nextStock,
+          qty: nextStock,
+          balance_ml: nextBalanceMl !== undefined ? nextBalanceMl : p.balance_ml,
+          openBottle: p.openBottle
+            ? { ...p.openBottle, balance_ml: nextBalanceMl !== undefined ? nextBalanceMl : p.openBottle.balance_ml }
+            : p.openBottle
+        };
       }));
     }
 
@@ -438,10 +516,31 @@ export default function App() {
 
   // Handler for registering new stock or receiving incoming stock batch
   const handleRegisterStock = (stockData) => {
-    if (stockData.isExisting && stockData.existingId) {
+    if (stockData.isEdit) {
+      const editId = stockData.existingId || stockData.id || stockData.perfume_id;
+      setCatalog(prev => prev.map(item => {
+        if (item.id === editId || item.perfume_id === editId) {
+          return {
+            ...item,
+            ...stockData
+          };
+        }
+        return item;
+      }));
+      showToast(`Updated "${stockData.name}" details successfully!`);
+      fetchPerfumesList();
+      return;
+    }
+
+    if (stockData.isExisting && (stockData.existingId || stockData.perfume_id)) {
+      const targetId = stockData.existingId || stockData.perfume_id;
       const addedQty = parseInt(stockData.stock, 10) || 0;
       setCatalog(prev => prev.map(item => {
-        if (item.id === stockData.existingId) {
+        if (
+          item.id === targetId ||
+          item.perfume_id === targetId ||
+          (stockData.perfume_id && (item.perfume_id === stockData.perfume_id || item.id === stockData.perfume_id))
+        ) {
           const updatedStock = stockData.isOpenBottleOnly 
             ? Math.max(0, item.stock - (stockData.deductSealedUnit ? 1 : 0))
             : item.stock + addedQty;
@@ -449,6 +548,7 @@ export default function App() {
           return {
             ...item,
             stock: updatedStock,
+            qty: updatedStock,
             originalPrice: stockData.originalPrice !== undefined && stockData.originalPrice !== '' ? parseFloat(stockData.originalPrice) : item.originalPrice,
             price: stockData.price !== undefined && stockData.price !== '' ? parseFloat(stockData.price) : item.price,
             reorderLevel: stockData.reorderLevel !== undefined && stockData.reorderLevel !== '' ? parseInt(stockData.reorderLevel, 10) : item.reorderLevel,
@@ -460,10 +560,16 @@ export default function App() {
         return item;
       }));
       if (stockData.isOpenBottleOnly) {
-        showToast(`Opened bottle ${stockData.openBottle?.code || ''} for decanting (${stockData.openBottle?.initial_ml || 100} ml)!`);
+        if (stockData.deductSealedUnit) {
+          showToast(`Opened bottle ${stockData.openBottle?.code || ''} for decanting (-1 bottle deducted, ${stockData.openBottle?.initial_ml || 100} ml)!`);
+        } else {
+          showToast(`Decant configured for ${stockData.name} (Balance: ${stockData.openBottle?.balance_ml ?? 0} ml — no bottle deducted)!`);
+        }
       } else {
         showToast(`Stock updated: +${addedQty} units added to ${stockData.name}!`);
       }
+      // Re-fetch perfumes from server to ensure fresh state
+      fetchPerfumesList();
     } else {
       const newId = stockData.id || `perf-${Date.now()}`;
       const newItem = {
@@ -498,6 +604,30 @@ export default function App() {
       const decantNote = newItem.hasDecant ? ' + Decant configured' : '';
       showToast(`Registered "${newItem.name}" (${newItem.stock} units${decantNote}) into stock catalog!`);
     }
+  };
+
+  // Handler for deleting a fragrance item from catalog and backend
+  const handleDeleteStock = async (itemId, itemData) => {
+    const targetId = itemData?.perfume_id || itemId || itemData?.syskey;
+    try {
+      const res = await apiFetch(`${API_ENDPOINTS.PERFUMES}/${encodeURIComponent(targetId)}`, {
+        method: 'DELETE'
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok && json.success === false) {
+        console.warn('API delete returned non-ok, removing from local state:', json);
+      }
+    } catch (err) {
+      console.warn('API delete request failed, removing locally:', err);
+    }
+
+    setCatalog(prev => prev.filter(item => 
+      item.id !== itemId && 
+      item.perfume_id !== targetId && 
+      item.id !== targetId
+    ));
+    showToast(`Deleted "${itemData?.name || 'Fragrance'}" from stock catalog.`);
+    fetchPerfumesList();
   };
 
   // If not logged in, render the luxury login screen
@@ -660,8 +790,10 @@ export default function App() {
         {currentNav === 'stock' && (
           <StockRegisterView
             catalog={catalog}
+            invoices={dashboardData.recentInvoices}
             onRestock={handleRestock}
             onRegisterStock={handleRegisterStock}
+            onDeleteStock={handleDeleteStock}
           />
         )}
 

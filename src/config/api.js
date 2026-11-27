@@ -8,7 +8,8 @@ export const API_ENDPOINTS = {
   PERFUMES: `${API_BASE_URL}/perfumes`,
   DECANT_REGISTER: `${API_BASE_URL}/perfumes/decant/register`,
   OPENBOTTLES: `${API_BASE_URL}/openbottles`,
-  DECANTPRICES: `${API_BASE_URL}/decantprices`
+  DECANTPRICES: `${API_BASE_URL}/decantprices`,
+  INVOICES: `${API_BASE_URL}/invoices`
 };
 
 export const TOKEN_STORAGE_KEYS = {
@@ -632,3 +633,39 @@ export const updateUserPassword = async (userid, encodedPassword) => {
     })
   });
 };
+
+/**
+ * Registers decant stock (open bottle + decant pricing tiers)
+ * POST http://localhost:5000/api/perfumes/decant/register
+ * 
+ * Request payload:
+ * {
+ *   "perfume_id": "88fa733c-480d-459c-8df7-59652c5b6bb3",
+ *   "bottle": {
+ *     "code": "BO-EDP-100-OB001",
+ *     "initial_ml": 100,
+ *     "balance_ml": 100,
+ *     "opened_date": "2026-11-24",
+ *     "status": "OPENED"
+ *   },
+ *   "prices": [
+ *     {
+ *       "size_ml": 10,
+ *       "sell_price": 65000,
+ *       "container_cost": 0,
+ *       "status": "ACTIVE"
+ *     }
+ *   ],
+ *   "deduct_stock": true
+ * }
+ */
+export const registerDecantStock = async (decantPayload) => {
+  return await apiFetch(API_ENDPOINTS.DECANT_REGISTER, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify(decantPayload)
+  });
+};
+
