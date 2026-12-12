@@ -3,6 +3,63 @@ import { InvoiceReceiptModal } from './InvoiceReceiptModal';
 import { NewInvoiceModal } from './NewInvoiceModal';
 import { PrinterIcon, PlusIcon, ChevronDownIcon, CheckIcon } from './Icons';
 
+const formatCreatedDate = (value) => {
+  if (value === null || value === undefined || value === '') return '—';
+  const str = String(value).trim();
+  if (!str) return '—';
+
+  // Already dd-mm-yyyy or dd-mm-yyyy HH:MM
+  const ddmmyyyyMatch = str.match(/^(\d{2})-(\d{2})-(\d{4})(?:[T\s]+(\d{2}):(\d{2}))?/);
+  if (ddmmyyyyMatch) {
+    const [, dd, mm, yyyy, hh = '00', min = '00'] = ddmmyyyyMatch;
+    return `${dd}-${mm}-${yyyy} ${hh}:${min}`;
+  }
+
+  // Date-only YYYY-MM-DD (avoid UTC midnight timezone shift)
+  const dateOnlyMatch = str.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (dateOnlyMatch) {
+    const [, yyyy, mm, dd] = dateOnlyMatch;
+    return `${dd}-${mm}-${yyyy} 00:00`;
+  }
+
+  // Standard ISO or SQL timestamp (YYYY-MM-DD HH:MM:SS)
+  const normalized = /^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}/.test(str) ? str.replace(/\s+/, 'T') : str;
+  const parsed = new Date(/^\d+$/.test(str) ? Number(str) : normalized);
+  if (Number.isNaN(parsed.getTime())) {
+    return str;
+  }
+
+  const dd = String(parsed.getDate()).padStart(2, '0');
+  const mm = String(parsed.getMonth() + 1).padStart(2, '0');
+  const yyyy = parsed.getFullYear();
+  const HH = String(parsed.getHours()).padStart(2, '0');
+  const MM = String(parsed.getMinutes()).padStart(2, '0');
+  return `${dd}-${mm}-${yyyy} ${HH}:${MM}`;
+};
+
+const getInvoicePerfumeNames = (inv) => {
+  const rawItems =
+    Array.isArray(inv?.lineItems) && inv.lineItems.length > 0
+      ? inv.lineItems
+      : Array.isArray(inv?.items)
+        ? inv.items
+        : [];
+
+  const names = rawItems
+    .map(
+      (item) =>
+        item?.perfume?.name ||
+        (typeof item?.perfume === 'string' ? item.perfume : '') ||
+        item?.perfume_name ||
+        item?.perfumeName ||
+        item?.name ||
+        ''
+    )
+    .filter(Boolean);
+
+  return names.length > 0 ? names.join(', ') : '—';
+};
+
 export const InvoicesView = ({ invoices = [], catalog = [], onAddInvoice }) => {
   const [filter, setFilter] = useState('all'); // 'all', 'paid', 'unpaid', 'refund'
   const [search, setSearch] = useState('');
@@ -63,10 +120,22 @@ export const InvoicesView = ({ invoices = [], catalog = [], onAddInvoice }) => {
   // Filtered invoices
   const filteredInvoices = invoices.filter((inv) => {
     const q = search.trim().toLowerCase();
+    const perfumeNames = getInvoicePerfumeNames(inv).toLowerCase();
+    const formattedDate = formatCreatedDate(
+      inv.createddate ??
+        inv.createdDate ??
+        inv.created_date ??
+        inv.created_at ??
+        inv.invoice_date ??
+        inv.date
+    ).toLowerCase();
+
     const matchesSearch =
       !q ||
-      inv.id.toLowerCase().includes(q) ||
-      inv.customer.toLowerCase().includes(q) ||
+      String(inv.id || '').toLowerCase().includes(q) ||
+      String(inv.customer || '').toLowerCase().includes(q) ||
+      perfumeNames.includes(q) ||
+      formattedDate.includes(q) ||
       (inv.payment && inv.payment.toLowerCase().includes(q)) ||
       (inv.total && inv.total.toLowerCase().includes(q));
 
@@ -207,7 +276,7 @@ export const InvoicesView = ({ invoices = [], catalog = [], onAddInvoice }) => {
             <thead>
               <tr>
                 <th>Invoice</th>
-                <th className="col-time">Time</th>
+                <th className="col-date">Date</th>
                 <th>Customer</th>
                 <th className="col-items">Items</th>
                 <th>Total</th>
@@ -225,36 +294,48 @@ export const InvoicesView = ({ invoices = [], catalog = [], onAddInvoice }) => {
                   </td>
                 </tr>
               ) : (
-                filteredInvoices.map((inv) => (
-                  <tr key={inv.id}>
-                    <td 
-                      className="invoice-id-cell invoice-id-clickable"
-                      title="Click to view receipt"
-                      onClick={() => setSelectedInvoice(inv)}
-                    >
-                      {inv.id}
-                    </td>
-                    <td className="invoice-time-cell col-time">{inv.time}</td>
-                    <td className="invoice-customer-cell">{inv.customer}</td>
-                    <td className="invoice-items-cell col-items">{inv.items}</td>
-                    <td className="invoice-total-cell">{inv.total}</td>
-                    <td className="invoice-payment-cell col-payment">{inv.payment}</td>
-                    <td>
-                      {renderStatusBadge(inv.status)}
-                    </td>
-                    <td>
-                      <button 
-                        className="action-btn-outline receipt-action-btn" 
-                        style={{ padding: '5px 12px', fontSize: '11.5px' }}
+                filteredInvoices.map((inv) => {
+                  const formattedCreatedDate = formatCreatedDate(
+                    inv.createddate ??
+                      inv.createdDate ??
+                      inv.created_date ??
+                      inv.created_at ??
+                      inv.invoice_date ??
+                      inv.date
+                  );
+                  const perfumeNames = getInvoicePerfumeNames(inv);
+
+                  return (
+                    <tr key={inv.id}>
+                      <td 
+                        className="invoice-id-cell invoice-id-clickable"
+                        title="Click to view receipt"
                         onClick={() => setSelectedInvoice(inv)}
-                        title={`Open receipt for ${inv.id}`}
                       >
-                        <PrinterIcon className="w-3.5 h-3.5" />
-                        <span>Print</span>
-                      </button>
-                    </td>
-                  </tr>
-                ))
+                        {inv.id}
+                      </td>
+                      <td className="invoice-date-cell col-date">{formattedCreatedDate}</td>
+                      <td className="invoice-customer-cell">{inv.customer}</td>
+                      <td className="invoice-items-cell col-items">{perfumeNames}</td>
+                      <td className="invoice-total-cell">{inv.total}</td>
+                      <td className="invoice-payment-cell col-payment">{inv.payment}</td>
+                      <td>
+                        {renderStatusBadge(inv.status)}
+                      </td>
+                      <td>
+                        <button 
+                          className="action-btn-outline receipt-action-btn" 
+                          style={{ padding: '5px 12px', fontSize: '11.5px' }}
+                          onClick={() => setSelectedInvoice(inv)}
+                          title={`Open receipt for ${inv.id}`}
+                        >
+                          <PrinterIcon className="w-3.5 h-3.5" />
+                          <span>Print</span>
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>

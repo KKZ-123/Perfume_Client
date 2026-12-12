@@ -1061,8 +1061,10 @@ svg,
   font-family: var(--font-sans);
 }
 
-.invoice-time-cell {
+.invoice-time-cell,
+.invoice-date-cell {
   color: var(--text-secondary);
+  white-space: nowrap;
 }
 
 .invoice-customer-cell {
@@ -2064,7 +2066,7 @@ svg,
   }
 
   .receipt-paper-wrapper {
-    max-height: 50vh;
+    max-height: 62vh;
     padding: 10px;
   }
 
@@ -2493,7 +2495,7 @@ svg,
   }
 
   .receipt-paper-wrapper {
-    max-height: 48vh;
+    max-height: 58vh;
     padding: 8px;
   }
 
@@ -2953,6 +2955,14 @@ svg,
   box-shadow: 0 0 0 3px rgba(107, 47, 138, 0.12);
 }
 
+.pos-auth-input:disabled {
+  background-color: #f3f0f6;
+  color: var(--text-secondary);
+  border-color: #e6e0ec;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
 .pos-toggle-password {
   position: absolute;
   right: 12px;
@@ -3066,6 +3076,217 @@ svg,
   font-size: 11.5px;
 }
 
+/* Forgot Password & 6-Digit Verification Form */
+.pos-forgot-link {
+  background: none;
+  border: none;
+  padding: 0;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--purple-brand);
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+
+.pos-forgot-link:hover {
+  text-decoration: underline;
+  opacity: 0.85;
+}
+
+.pos-auth-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  background: none;
+  border: none;
+  padding: 0;
+  margin-bottom: 14px;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.pos-auth-back-btn:hover {
+  color: var(--purple-brand);
+}
+
+.pos-auth-success-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--green-pill-bg);
+  border: 1px solid rgba(27, 122, 61, 0.25);
+  color: var(--green-trend);
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  margin-bottom: 18px;
+  animation: fadeIn 0.2s ease;
+}
+
+.pos-auth-banner-content {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pos-auth-banner-close {
+  background: none;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  padding: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.7;
+  transition: opacity 0.15s ease;
+}
+
+.pos-auth-banner-close:hover {
+  opacity: 1;
+}
+
+.pos-forgot-card {
+  width: 100%;
+  background: #ffffff;
+  border: 1px solid var(--card-border);
+  border-radius: 18px;
+  padding: 30px 28px 24px;
+  box-shadow: 0 10px 30px rgba(26, 16, 31, 0.06);
+}
+
+.pos-forgot-header {
+  text-align: left;
+  margin-bottom: 20px;
+}
+
+.pos-forgot-title {
+  font-family: var(--font-sans);
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--text-main);
+  letter-spacing: -0.02em;
+  margin-bottom: 6px;
+}
+
+.pos-forgot-sub {
+  font-size: 13.5px;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.pos-forgot-input {
+  padding: 0 14px;
+}
+
+.pos-otp-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.pos-otp-digit {
+  width: 100%;
+  height: 50px;
+  text-align: center;
+  font-size: 20px;
+  font-weight: 700;
+  font-family: var(--font-sans);
+  color: var(--text-main);
+  background: #ffffff;
+  border: 1.5px solid var(--card-border);
+  border-radius: 10px;
+  outline: none;
+  transition: all 0.2s ease;
+  box-shadow: 0 1px 2px rgba(27, 16, 33, 0.03);
+}
+
+.pos-otp-digit:focus {
+  border-color: var(--purple-brand);
+  box-shadow: 0 0 0 3px rgba(107, 47, 138, 0.14);
+}
+
+.pos-otp-digit.filled {
+  border-color: rgba(107, 47, 138, 0.45);
+  background-color: #fcfafe;
+}
+
+.pos-otp-actions-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 16px;
+  gap: 10px;
+}
+
+.pos-otp-resend-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--purple-brand);
+  cursor: pointer;
+}
+
+.pos-otp-resend-btn:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.pos-otp-resend-btn:disabled {
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
+.pos-otp-change-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.pos-otp-change-btn:hover {
+  color: var(--text-main);
+  text-decoration: underline;
+}
+
+.pos-forgot-footer {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid #f0ecf4;
+  text-align: center;
+}
+
+.pos-forgot-back-link {
+  background: none;
+  border: none;
+  padding: 0;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--purple-brand);
+  cursor: pointer;
+}
+
+.pos-forgot-back-link:hover {
+  text-decoration: underline;
+}
+
 /* Login Page Responsive Breakpoints */
 @media (max-width: 960px) {
   .pos-login-container {
@@ -3163,6 +3384,25 @@ svg,
 
   .pos-keypad-sub {
     font-size: 12.5px;
+  }
+
+  .pos-forgot-card {
+    padding: 24px 18px 20px;
+    border-radius: 14px;
+  }
+
+  .pos-forgot-title {
+    font-size: 21px;
+  }
+
+  .pos-otp-grid {
+    gap: 7px;
+  }
+
+  .pos-otp-digit {
+    height: 46px;
+    font-size: 18px;
+    border-radius: 10px;
   }
 
   .pos-profile-tabs {
@@ -3306,6 +3546,7 @@ svg,
 .receipt-modal-window {
   max-width: 520px;
   width: 94%;
+  max-height: 92vh;
   padding: 24px 26px;
   background: #ffffff;
   border-radius: 20px;
@@ -3395,7 +3636,7 @@ svg,
 }
 
 .receipt-paper-wrapper {
-  max-height: 54vh;
+  max-height: 68vh;
   overflow-y: auto;
   padding: 14px;
   background: #f3eff6;
@@ -3481,7 +3722,7 @@ svg,
 
 .receipt-meta-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) auto;
   row-gap: 7px;
   column-gap: 14px;
   font-size: 11.5px;
@@ -3490,6 +3731,8 @@ svg,
 .receipt-meta-item {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
 }
 
 .receipt-meta-label {
@@ -3558,7 +3801,6 @@ svg,
 
 .receipt-table td {
   padding: 8px 0;
-  border-bottom: 1px dashed #f2edf6;
   vertical-align: top;
 }
 
@@ -3611,7 +3853,6 @@ svg,
   padding: 8px 0;
   margin: 4px 0;
   border-top: 1.5px solid #1a101f;
-  border-bottom: 1.5px solid #1a101f;
   font-size: 14.5px;
   font-weight: 800;
   color: var(--purple-primary);
@@ -3718,8 +3959,8 @@ svg,
    ========================================================================== */
 @media print {
   @page {
-    margin: 6mm;
-    size: auto;
+    size: 80mm auto;
+    margin: 4mm;
   }
 
   html, body {
@@ -3777,11 +4018,11 @@ svg,
     display: block !important;
     position: relative !important;
     width: 100% !important;
-    max-width: 380px !important;
+    max-width: 72mm !important;
     margin: 0 auto !important;
-    padding: 12px !important;
+    padding: 4px !important;
     box-shadow: none !important;
-    border: 1px dashed #d5cbdc !important;
+    border: none !important;
     background: #ffffff !important;
     color: #1a101f !important;
     page-break-inside: avoid;

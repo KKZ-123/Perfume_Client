@@ -23,19 +23,20 @@ const MOCK_INVOICE_ITEMS = {
   ],
 };
 
+const formatIntMoney = (val) =>
+  Math.round(Number(val) || 0).toLocaleString('en-US', { maximumFractionDigits: 0 });
+
 export const InvoiceReceiptModal = ({ isOpen, onClose, invoice }) => {
   const [isPrinting, setIsPrinting] = useState(false);
 
   if (!isOpen || !invoice) return null;
 
-  // Derive raw numeric total
-  const rawTotal = invoice.rawTotal 
-    ? Number(invoice.rawTotal) 
-    : parseFloat(String(invoice.total || '').replace(/[^0-9.-]+/g, '')) || 0;
-
-  // Subtotal and tax calculation (5% commercial tax included or broken down)
-  const taxAmount = +(rawTotal * 0.05).toFixed(2);
-  const subtotal = +(rawTotal - taxAmount).toFixed(2);
+  // Derive raw integer total
+  const rawTotal = Math.round(
+    invoice.rawTotal !== undefined && invoice.rawTotal !== null
+      ? Number(invoice.rawTotal) || 0
+      : parseFloat(String(invoice.total || '').replace(/[^0-9.-]+/g, '')) || 0
+  );
 
   // Line items
   const items = invoice.lineItems || MOCK_INVOICE_ITEMS[invoice.id] || [
@@ -43,7 +44,7 @@ export const InvoiceReceiptModal = ({ isOpen, onClose, invoice }) => {
       name: 'Prestige Fragrance Flacon',
       size: '50 ml Eau de Parfum',
       qty: invoice.items || 1,
-      price: +(rawTotal / (invoice.items || 1)).toFixed(2),
+      price: Math.round(rawTotal / (invoice.items || 1)),
       total: rawTotal,
     }
   ];
@@ -80,27 +81,28 @@ export const InvoiceReceiptModal = ({ isOpen, onClose, invoice }) => {
           <title>Receipt - ${invoice.id}</title>
           <style>
             @page {
-              margin: 6mm;
-              size: auto;
+              size: 80mm auto;
+              margin: 4mm;
             }
             * {
               box-sizing: border-box;
               margin: 0;
               padding: 0;
             }
-            body {
+            html, body {
+              width: 100%;
               font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
               color: #1a101f;
               background: #ffffff;
-              padding: 12px;
-              display: flex;
-              justify-content: center;
+              margin: 0;
+              padding: 0;
               -webkit-print-color-adjust: exact;
               print-color-adjust: exact;
             }
             .printable-receipt-card {
               width: 100%;
-              max-width: 360px;
+              max-width: 72mm;
+              margin: 0 auto;
               background: #fff;
               color: #1a101f;
             }
@@ -151,13 +153,15 @@ export const InvoiceReceiptModal = ({ isOpen, onClose, invoice }) => {
             }
             .receipt-meta-grid {
               display: grid;
-              grid-template-columns: 1fr 1fr;
+              grid-template-columns: minmax(0, 1fr) auto;
               gap: 6px 12px;
               font-size: 11px;
             }
             .receipt-meta-item {
               display: flex;
               flex-direction: column;
+              align-items: flex-start;
+              text-align: left;
             }
             .receipt-meta-label {
               font-size: 9px;
@@ -190,11 +194,11 @@ export const InvoiceReceiptModal = ({ isOpen, onClose, invoice }) => {
               border-bottom: 1px solid #d5cbdc;
               padding-bottom: 4px;
             }
-            .receipt-th-qty { text-align: center; }
-            .receipt-th-price, .receipt-th-total { text-align: right; }
+            .receipt-table th.receipt-th-qty { text-align: center; width: 34px; }
+            .receipt-table th.receipt-th-price { text-align: right; width: 58px; }
+            .receipt-table th.receipt-th-total { text-align: right; width: 66px; }
             .receipt-table td {
               padding: 6px 0;
-              border-bottom: 1px dashed #e8e2ee;
               vertical-align: top;
             }
             .receipt-td-desc { text-align: left; }
@@ -218,7 +222,6 @@ export const InvoiceReceiptModal = ({ isOpen, onClose, invoice }) => {
               padding: 6px 0;
               margin: 4px 0;
               border-top: 1.5px solid #1a101f;
-              border-bottom: 1.5px solid #1a101f;
               font-size: 13.5px;
               font-weight: 800;
               color: #1a101f;
@@ -307,9 +310,8 @@ export const InvoiceReceiptModal = ({ isOpen, onClose, invoice }) => {
               <h1 className="receipt-brand-title">PRESTIGE</h1>
               <p className="receipt-brand-subtitle">PERFUME STUDIO</p>
               <p className="receipt-store-address">
-                Boutique 01 · Downtown Flagship<br />
-                Sule Square, 148 Merchant Rd, Yangon<br />
-                Tel: +95 (0) 9 770 123 456
+                No.15, East Shan Kone Qtr, Mawlamying Township <br />
+                Tel: +959 770 123 456
               </p>
             </div>
 
@@ -336,16 +338,6 @@ export const InvoiceReceiptModal = ({ isOpen, onClose, invoice }) => {
                 <span className="receipt-meta-label">CASHIER:</span>
                 <span className="receipt-meta-value">Staff (Terminal 01)</span>
               </div>
-              <div className="receipt-meta-item">
-                <span className="receipt-meta-label">PAYMENT:</span>
-                <span className="receipt-meta-value">{invoice.payment}</span>
-              </div>
-              <div className="receipt-meta-item">
-                <span className="receipt-meta-label">STATUS:</span>
-                <span className="receipt-meta-value receipt-status-bold">
-                  {invoice.status.toUpperCase()}
-                </span>
-              </div>
             </div>
 
             {/* Perforated Divider */}
@@ -363,47 +355,35 @@ export const InvoiceReceiptModal = ({ isOpen, onClose, invoice }) => {
                   </tr>
                 </thead>
                 <tbody>
-                  {items.map((line, idx) => (
-                    <tr key={idx}>
-                      <td className="receipt-td-desc">
-                        <div className="receipt-item-name">{line.name}</div>
-                        {line.size && <div className="receipt-item-sub">{line.size}</div>}
-                      </td>
-                      <td className="receipt-td-qty">{line.qty}</td>
-                      <td className="receipt-td-price">${Number(line.price).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-                      <td className="receipt-td-total">
-                        ${(Number(line.price) * line.qty).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </td>
-                    </tr>
-                  ))}
+                  {items.map((line, idx) => {
+                    const unitPrice = Math.round(Number(line.price) || 0);
+                    const qty = Math.round(Number(line.qty) || 1);
+                    const lineAmount = Math.round(
+                      line.total !== undefined && line.total !== null && !Number.isNaN(Number(line.total))
+                        ? Number(line.total)
+                        : unitPrice * qty
+                    );
+                    return (
+                      <tr key={idx}>
+                        <td className="receipt-td-desc">
+                          <div className="receipt-item-name">{line.name}</div>
+                          {line.size && <div className="receipt-item-sub">{line.size}</div>}
+                        </td>
+                        <td className="receipt-td-qty">{qty}</td>
+                        <td className="receipt-td-price">{formatIntMoney(unitPrice)}</td>
+                        <td className="receipt-td-total">{formatIntMoney(lineAmount)}</td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
 
-            {/* Perforated Divider */}
-            <div className="receipt-perforated-line" />
-
-            {/* Total & Tax Summary */}
+            {/* Total Summary */}
             <div className="receipt-totals-section">
-              <div className="receipt-total-row">
-                <span>Subtotal (Net):</span>
-                <span>${subtotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-              </div>
-              <div className="receipt-total-row">
-                <span>Commercial Tax / VAT (5%):</span>
-                <span>${taxAmount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-              </div>
               <div className="receipt-total-row receipt-grand-total">
                 <span>TOTAL DUE:</span>
-                <span>${rawTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-              </div>
-              <div className="receipt-total-row receipt-paid-row">
-                <span>Payment Method ({invoice.payment}):</span>
-                <span>${rawTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-              </div>
-              <div className="receipt-total-row receipt-change-row">
-                <span>Balance / Change:</span>
-                <span>$0.00</span>
+                <span>{formatIntMoney(rawTotal)}</span>
               </div>
             </div>
 
@@ -463,10 +443,6 @@ export const InvoiceReceiptModal = ({ isOpen, onClose, invoice }) => {
               <div className="receipt-farewell-text">
                 Thank you for choosing Prestige Perfume Studio.<br />
                 We hope your signature scent brings you elegance and confidence.
-              </div>
-
-              <div className="receipt-policy-notice">
-                Unopened fragrances in original sealed cellophane packaging may be exchanged within 14 days of purchase upon presentation of this valid receipt.
               </div>
             </div>
           </article>

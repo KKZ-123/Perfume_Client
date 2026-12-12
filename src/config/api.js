@@ -2,6 +2,8 @@ export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localho
 
 export const API_ENDPOINTS = {
   LOGIN: `${API_BASE_URL}/users/login`,
+  FORGOT_PASSWORD: `${API_BASE_URL}/users/forgot-password`,
+  VERIFY_OTP: `${API_BASE_URL}/users/verify-otp`,
   USERS: `${API_BASE_URL}/users`,
   RETOKEN: `${API_BASE_URL}/users/retoken`,
   BRANDS: `${API_BASE_URL}/brands`,
@@ -9,7 +11,8 @@ export const API_ENDPOINTS = {
   DECANT_REGISTER: `${API_BASE_URL}/perfumes/decant/register`,
   OPENBOTTLES: `${API_BASE_URL}/openbottles`,
   DECANTPRICES: `${API_BASE_URL}/decantprices`,
-  INVOICES: `${API_BASE_URL}/invoices`
+  INVOICES: `${API_BASE_URL}/invoices`,
+  DASHBOARD: `${API_BASE_URL}/dashboard`
 };
 
 export const TOKEN_STORAGE_KEYS = {
@@ -668,4 +671,81 @@ export const registerDecantStock = async (decantPayload) => {
     body: JSON.stringify(decantPayload)
   });
 };
+
+/**
+ * Fetches aggregated dashboard metrics, daily sales, invoices, and current stock
+ * POST /api/dashboard
+ * Body: { "startdate": "YYYY-MM-DD", "endate": "YYYY-MM-DD" }
+ */
+export const fetchDashboardData = async ({ startdate, endate }) => {
+  return await apiFetch(API_ENDPOINTS.DASHBOARD, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      startdate,
+      endate
+    })
+  });
+};
+
+/**
+ * Requests a 6-digit OTP for forgot password
+ * POST /api/users/forgot-password
+ * Body: { "userid": "kaungkhantzaw.mml223@gmail.com" }
+ */
+export const requestForgotPasswordOtp = async (userid) => {
+  return await fetch(API_ENDPOINTS.FORGOT_PASSWORD, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      userid
+    })
+  });
+};
+
+/**
+ * Verifies the 6-digit OTP for forgot password
+ * POST /api/users/verify-otp
+ * Body: { "userid": "john", "otp": "123456", "sessionid": "..." }
+ */
+export const verifyForgotPasswordOtp = async ({ userid, otp, sessionid }) => {
+  return await fetch(API_ENDPOINTS.VERIFY_OTP, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      userid,
+      otp,
+      sessionid
+    })
+  });
+};
+
+/**
+ * Updates user password during forgot-password reset flow
+ * PUT /api/users
+ * Body: { "userid": "...", "password": "<base64_encoded>" }
+ */
+export const resetPasswordByUserId = async ({ userid, password, resetToken }) => {
+  const headers = {
+    'Content-Type': 'application/json'
+  };
+  if (resetToken) {
+    headers.Authorization = `Bearer ${resetToken}`;
+  }
+  return await fetch(API_ENDPOINTS.USERS, {
+    method: 'PUT',
+    headers,
+    body: JSON.stringify({
+      userid,
+      password
+    })
+  });
+};
+
 

@@ -16,9 +16,9 @@ const formatNumberValue = (val) => {
 
 const normalizeStatusBadge = (rawStatus) => {
   const s = String(rawStatus || 'ACTIVE').trim().toUpperCase();
-  if (s === 'SOLD' || s === 'COMPLETED' || s === 'DEPLETED' || s === 'EMPTY' || s === 'CLOSED') {
+  if (s === 'SOLD OUT' || s === 'SOLD_OUT' || s === 'SOLD' || s === 'COMPLETED' || s === 'DEPLETED' || s === 'EMPTY' || s === 'CLOSED') {
     return {
-      label: s === 'DEPLETED' || s === 'EMPTY' ? 'Depleted' : 'Sold',
+      label: s === 'DEPLETED' || s === 'EMPTY' ? 'Depleted' : (s === 'SOLD OUT' || s === 'SOLD_OUT' ? 'Sold Out' : 'Sold'),
       isSold: true,
       bg: '#fef2f2',
       color: '#dc2626',

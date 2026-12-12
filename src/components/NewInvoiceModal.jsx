@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { CloseIcon, CheckIcon, PlusIcon, TrashIcon } from './Icons';
+import { API_ENDPOINTS, apiFetch } from '../config/api';
 
 // Helper to generate random invoice ID
 const generateInvoiceId = () => {
@@ -49,7 +50,10 @@ const getDecantTiers = (perfume) => {
   if (!perfume) return [];
   const raw = perfume.decantPrices || perfume.decant_prices || [];
   if (!Array.isArray(raw)) return [];
-  return raw.filter((d) => String(d.status || 'ACTIVE').toUpperCase() !== 'INACTIVE');
+  return raw.filter((d) => {
+    const s = String(d.status || 'ACTIVE').trim().toUpperCase();
+    return s !== 'INACTIVE' && s !== 'SOLD OUT' && s !== 'SOLD_OUT' && s !== 'SOLD';
+  });
 };
 
 const createLineItem = (perfume, idSeed = Date.now()) => {
@@ -125,6 +129,8 @@ export const NewInvoiceModal = ({ isOpen, onClose, catalog = [], onCreateInvoice
   const [issueTime, setIssueTime] = useState(getCurrentTime);
   const [notes, setNotes] = useState('');
   const [items, setItems] = useState([]);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
 
   // Reset form and initialize default line item whenever modal opens
   useEffect(() => {
@@ -135,6 +141,8 @@ export const NewInvoiceModal = ({ isOpen, onClose, catalog = [], onCreateInvoice
     setIssueDate(getTodayDate());
     setIssueTime(getCurrentTime());
     setNotes('');
+    setIsSubmitting(false);
+    setSubmitError('');
     const defaultPerfume =
       catalog.find((p) => Number(p.stock ?? 0) > 0 || getDecantTiers(p).length > 0) || catalog[0] || null;
     setItems([createLineItem(defaultPerfume, Date.now())]);
@@ -295,50 +303,131 @@ export const NewInvoiceModal = ({ isOpen, onClose, catalog = [], onCreateInvoice
   const totalItemsCount = items.reduce((sum, it) => sum + it.qty, 0);
 
   // Submit handler
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!customer.trim() || items.length === 0 || stockErrors.length > 0) return;
+    if (!customer.trim() || items.length === 0 || stockErrors.length > 0 || isSubmitting) return;
 
-    const lineItems = items.map((it) => {
-      const perf = catalog.find((p) => p.id === it.perfumeId) || {};
-      const isDecant = it.saleType === 'decant';
-      const sizeMl = isDecant ? Number(it.decantSizeMl) || 0 : Number(perf.size_ml) || 0;
+    setSubmitError('');
+    setIsSubmitting(true);
 
-      return {
-        perfumeId: it.perfumeId,
-        name: perf.name || 'Custom Fragrance',
-        type: isDecant ? 'decant' : 'whole',
-        isDecant,
-        size_ml: sizeMl,
-        size: isDecant ? `Decant · ${it.decantSizeMl} ml` : `Whole bottle · ${perf.size || '100 ml'}`,
-        qty: it.qty,
-        price: it.price,
-        total: +(it.qty * it.price).toFixed(2)
-      };
-    });
+    const finalInvoiceNo = invoiceId.trim() || generateInvoiceId();
+    const finalTime = issueTime || getCurrentTime();
+    const formattedTime = finalTime.length === 5 ? `${finalTime}:00` : finalTime;
+    const finalDate = issueDate || getTodayDate();
+    const invoiceDateIso = `${finalDate}T${formattedTime}`;
 
-    const displayDate = formatDisplayDate(issueDate);
-
-    const newInvoice = {
-      id: invoiceId.trim() || generateInvoiceId(),
-      time: issueTime || getCurrentTime(),
-      date: displayDate,
-      customer: customer.trim(),
-      customerContact: customerContact.trim(),
-      items: totalItemsCount,
-      total: `${formatKsNumber(total)} Ks`,
-      rawTotal: total,
-      subtotal: total,
-      payment: 'Cash',
-      status: 'Paid',
+    const apiPayload = {
+      invoice_no: finalInvoiceNo,
+      invoice_date: invoiceDateIso,
+      customer_name: customer.trim(),
+      phone: customerContact.trim(),
       notes: notes.trim(),
-      lineItems
+      payment_method: 'Cash',
+      items: items.map((it) => {
+        const perf = catalog.find((p) => p.id === it.perfumeId) || {};
+        const isDecant = it.saleType === 'decant';
+        const sizeMl = isDecant ? Number(it.decantSizeMl) || 0 : Number(perf.size_ml) || 0;
+
+        return {
+          perfume_syskey: perf.syskey || perf.perfume_id || perf.id || it.perfumeId,
+          item_type: isDecant ? 'DECANT' : 'WHOLE',
+          size_ml: sizeMl,
+          qty: Number(it.qty) || 1,
+          unit_price: Number(it.price) || 0
+        };
+      })
     };
 
-    if (onCreateInvoice) {
-      onCreateInvoice(newInvoice);
+    try {
+      const res = await apiFetch(API_ENDPOINTS.INVOICES, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(apiPayload)
+      });
+
+      const resData = await res.json().catch(() => ({}));
+      if (!res.ok || resData.success === false) {
+        setSubmitError(resData.message || resData.error || 'Failed to create invoice. Please try again.');
+        setIsSubmitting(false);
+        return;
+      }
+
+      // Best-effort sync of decant price tier status to 'Sold Out' via /api/decantprices/:id
+      const decantItemsToUpdate = items.filter((it) => it.saleType === 'decant');
+      await Promise.all(
+        decantItemsToUpdate.map(async (it) => {
+          const perf = catalog.find((p) => p.id === it.perfumeId);
+          const tiers = getDecantTiers(perf);
+          const matchedTier = tiers.find((t) => String(t.size_ml) === String(it.decantSizeMl));
+          const tierId = matchedTier?.syskey || matchedTier?.id;
+          if (!tierId) return;
+          try {
+            await apiFetch(`${API_ENDPOINTS.DECANTPRICES}/${encodeURIComponent(tierId)}`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ status: 'Sold Out' })
+            });
+          } catch {
+            // Backend /api/invoices may already handle perfume_decantprice status update
+          }
+        })
+      );
+
+      const lineItems = items.map((it) => {
+        const perf = catalog.find((p) => p.id === it.perfumeId) || {};
+        const isDecant = it.saleType === 'decant';
+        const sizeMl = isDecant ? Number(it.decantSizeMl) || 0 : Number(perf.size_ml) || 0;
+
+        return {
+          perfumeId: it.perfumeId,
+          perfume: { name: perf.name || 'Custom Fragrance' },
+          name: perf.name || 'Custom Fragrance',
+          type: isDecant ? 'decant' : 'whole',
+          isDecant,
+          size_ml: sizeMl,
+          size: isDecant ? `Decant · ${it.decantSizeMl} ml` : `Whole bottle · ${perf.size || '100 ml'}`,
+          qty: it.qty,
+          price: it.price,
+          total: +(it.qty * it.price).toFixed(2)
+        };
+      });
+
+      const displayDate = formatDisplayDate(finalDate);
+      const createdData = resData.data && typeof resData.data === 'object' ? resData.data : {};
+
+      const newInvoice = {
+        id: createdData.invoice_no || createdData.id || finalInvoiceNo,
+        time: finalTime,
+        date: displayDate,
+        createddate:
+          createdData.createddate ??
+          createdData.createdDate ??
+          createdData.created_date ??
+          createdData.created_at ??
+          invoiceDateIso,
+        customer: customer.trim(),
+        customerContact: customerContact.trim(),
+        items: totalItemsCount,
+        total: `${formatKsNumber(total)} Ks`,
+        rawTotal: total,
+        subtotal: total,
+        payment: 'Cash',
+        status: createdData.status || 'Paid',
+        notes: notes.trim(),
+        lineItems
+      };
+
+      if (onCreateInvoice) {
+        onCreateInvoice(newInvoice);
+      }
+      onClose();
+    } catch (err) {
+      setSubmitError(err?.message || 'Network error while creating invoice.');
+    } finally {
+      setIsSubmitting(false);
     }
-    onClose();
   };
 
   return (
@@ -654,23 +743,40 @@ export const NewInvoiceModal = ({ isOpen, onClose, catalog = [], onCreateInvoice
             </div>
           </div>
 
+          {submitError && (
+            <div
+              style={{
+                marginBottom: '14px',
+                padding: '10px 12px',
+                borderRadius: '8px',
+                background: '#fef2f2',
+                border: '1px solid #fecaca',
+                color: '#dc2626',
+                fontSize: '12.5px',
+                fontWeight: 500
+              }}
+            >
+              {submitError}
+            </div>
+          )}
+
           {/* Action Buttons */}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
-            <button type="button" className="action-btn-outline" onClick={onClose}>
+            <button type="button" className="action-btn-outline" onClick={onClose} disabled={isSubmitting}>
               Cancel
             </button>
             <button
               type="submit"
               className="action-btn-primary"
-              disabled={stockErrors.length > 0}
+              disabled={stockErrors.length > 0 || isSubmitting}
               style={{
                 padding: '10px 24px',
-                opacity: stockErrors.length > 0 ? 0.55 : 1,
-                cursor: stockErrors.length > 0 ? 'not-allowed' : 'pointer'
+                opacity: stockErrors.length > 0 || isSubmitting ? 0.55 : 1,
+                cursor: stockErrors.length > 0 || isSubmitting ? 'not-allowed' : 'pointer'
               }}
             >
               <CheckIcon className="w-4 h-4" />
-              <span>Create</span>
+              <span>{isSubmitting ? 'Creating...' : 'Create'}</span>
             </button>
           </div>
         </form>

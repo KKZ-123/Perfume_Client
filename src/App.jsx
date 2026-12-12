@@ -17,16 +17,23 @@ import { NewSaleModal } from './components/NewSaleModal';
 import { ExportReportModal } from './components/ExportReportModal';
 import { LogoutModal } from './components/LogoutModal';
 import { LoginView } from './components/LoginView';
-import { initialDashboardData, perfumeCatalog } from './data/mockData';
-import { 
-  clearAuthTokens, 
-  getRefreshToken, 
-  isJwtExpired, 
-  forceLogout, 
+import { perfumeCatalog } from './data/mockData';
+import {
+  clearAuthTokens,
+  getRefreshToken,
+  isJwtExpired,
+  forceLogout,
   fetchFullUserProfile,
+  fetchDashboardData,
   apiFetch,
-  API_ENDPOINTS 
+  API_ENDPOINTS
 } from './config/api';
+import {
+  createEmptyDashboardState,
+  getDateRangeForPreset,
+  mapDashboardApiResponse,
+  normalizeDashboardInvoice
+} from './utils/dashboardMapper';
 import logoImg from './assets/logo.png';
 
 export default function App() {
@@ -56,7 +63,16 @@ export default function App() {
 
   const [sessionExpiredReason, setSessionExpiredReason] = useState(null);
   const [currentNav, setCurrentNav] = useState('dashboard');
-  const [dashboardData, setDashboardData] = useState(initialDashboardData);
+  const [dashboardTimeRange, setDashboardTimeRange] = useState('This month');
+  const [dashboardCustomRange, setDashboardCustomRange] = useState(() =>
+    getDateRangeForPreset('This month')
+  );
+  const [dashboardData, setDashboardData] = useState(() =>
+    createEmptyDashboardState(getDateRangeForPreset('This month'), 'This month')
+  );
+  const [dashboardLoading, setDashboardLoading] = useState(false);
+  const [dashboardError, setDashboardError] = useState(null);
+  const [invoicesList, setInvoicesList] = useState([]);
   const [catalog, setCatalog] = useState(perfumeCatalog);
   
   // Modals state
@@ -295,44 +311,38 @@ export default function App() {
       if (res.ok) {
         const json = await res.json().catch(() => ({}));
         const rawList = Array.isArray(json.data) ? json.data : (Array.isArray(json) ? json : []);
-        const normalized = rawList.map((inv, idx) => {
-          const rawLineItems = inv.lineItems || inv.line_items || inv.items_detail || [];
-          const rawTotalNum = Number(inv.rawTotal ?? inv.total_amount ?? inv.grand_total ?? inv.total ?? 0);
-          const formattedTotal =
-            typeof inv.total === 'string' && isNaN(Number(inv.total))
-              ? inv.total
-              : `${rawTotalNum.toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(rawTotalNum) ? 0 : 2, maximumFractionDigits: 2 })} Ks`;
-          const itemCount =
-            inv.items !== undefined && !Array.isArray(inv.items)
-              ? Number(inv.items)
-              : Array.isArray(rawLineItems)
-                ? rawLineItems.reduce((sum, li) => sum + (Number(li.qty ?? li.quantity ?? 1) || 1), 0)
-                : 0;
-
-          return {
-            id: inv.invoice_no || inv.invoice_id || inv.id || inv.syskey || `INV-${idx + 1}`,
-            time: inv.time || (inv.created_at ? String(inv.created_at).slice(11, 16) : '—'),
-            date: inv.date || inv.issue_date || '',
-            customer: inv.customer || inv.customer_name || 'Walk-in',
-            customerContact: inv.customerContact || inv.customer_contact || inv.phone || '',
-            items: itemCount,
-            total: formattedTotal,
-            rawTotal: rawTotalNum,
-            payment: inv.payment || inv.payment_method || 'Cash',
-            status: inv.status || 'Paid',
-            notes: inv.notes || '',
-            lineItems: Array.isArray(rawLineItems) ? rawLineItems : []
-          };
-        });
-        setDashboardData((prev) => ({
-          ...prev,
-          recentInvoices: normalized
-        }));
+        const normalized = rawList.map((inv, idx) => normalizeDashboardInvoice(inv, idx));
+        setInvoicesList(normalized);
       }
     } catch (err) {
       console.warn('Could not fetch invoices from API:', err);
     }
   }, []);
+
+  // Fetch dashboard report from POST /api/dashboard
+  const fetchDashboardReport = useCallback(
+    async (rangePreset = dashboardTimeRange, customRange = dashboardCustomRange) => {
+      const requestedRange = getDateRangeForPreset(rangePreset, customRange);
+      setDashboardLoading(true);
+      setDashboardError(null);
+      try {
+        const res = await fetchDashboardData(requestedRange);
+        const json = await res.json().catch(() => ({}));
+        if (res.ok && json?.success !== false) {
+          const mapped = mapDashboardApiResponse(json, requestedRange, rangePreset);
+          setDashboardData(mapped);
+        } else {
+          setDashboardError(json?.message || json?.error || 'Unable to load dashboard data.');
+        }
+      } catch (err) {
+        console.warn('Could not fetch dashboard data from API:', err);
+        setDashboardError(err?.message || 'Network error loading dashboard data.');
+      } finally {
+        setDashboardLoading(false);
+      }
+    },
+    [dashboardTimeRange, dashboardCustomRange]
+  );
 
   useEffect(() => {
     if (currentUser) {
@@ -340,6 +350,24 @@ export default function App() {
       fetchInvoicesList();
     }
   }, [currentUser, fetchPerfumesList, fetchInvoicesList]);
+
+  useEffect(() => {
+    if (currentUser) {
+      fetchDashboardReport(dashboardTimeRange, dashboardCustomRange);
+    }
+  }, [currentUser, dashboardTimeRange, dashboardCustomRange, fetchDashboardReport]);
+
+  const handleDashboardTimeRangeChange = useCallback((nextRange) => {
+    setDashboardTimeRange(nextRange);
+    if (nextRange !== 'Custom') {
+      setDashboardCustomRange(getDateRangeForPreset(nextRange));
+    }
+  }, []);
+
+  const handleDashboardCustomRangeChange = useCallback((nextCustomRange) => {
+    setDashboardCustomRange(nextCustomRange);
+    setDashboardTimeRange('Custom');
+  }, []);
 
   // Login handler
   const handleLogin = (user, remember) => {
@@ -385,14 +413,16 @@ export default function App() {
       id: newInvoiceId,
       time: timeStr,
       date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
+      createddate: now.toISOString(),
       customer: customer || 'Walk-in',
       items: quantity,
-      total: `$${total.toFixed(2)}`,
+      total: `${Number(total || 0).toLocaleString('en-US')} Ks`,
       rawTotal: total,
       payment: payment,
       status: 'Paid',
       lineItems: [
         {
+          perfume: { name: item.name },
           name: item.name,
           size: `${item.concentration ? item.concentration.split(' ')[0] : 'EDP'} ${item.size || '50 ml'}`,
           qty: quantity,
@@ -402,12 +432,13 @@ export default function App() {
       ]
     };
 
+    setInvoicesList(prev => [newInvoice, ...prev]);
 
-    // 3. Update dashboard metrics & recent invoices
+    // 3. Update dashboard metrics & recent invoices optimistically, then refresh from backend
     setDashboardData(prev => {
-      const currentSalesNum = parseFloat(prev.metrics.todaySales.value.replace(/[^0-9.-]+/g, ""));
-      const newTotalSales = currentSalesNum + total;
-      const currentInvoicesNum = parseInt(prev.metrics.invoices.value, 10);
+      const currentSalesNum = Number(prev.metrics.todaySales.rawValue ?? 0);
+      const newTotalSales = currentSalesNum + (Number(total) || 0);
+      const currentInvoicesNum = Number(prev.metrics.invoices.rawValue ?? 0);
       const newTotalInvoices = currentInvoicesNum + 1;
 
       return {
@@ -416,10 +447,12 @@ export default function App() {
           ...prev.metrics,
           todaySales: {
             ...prev.metrics.todaySales,
-            value: `$${newTotalSales.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+            rawValue: newTotalSales,
+            value: `${newTotalSales.toLocaleString('en-US')} Ks`
           },
           invoices: {
             ...prev.metrics.invoices,
+            rawValue: newTotalInvoices,
             value: String(newTotalInvoices)
           }
         },
@@ -427,7 +460,8 @@ export default function App() {
       };
     });
 
-    showToast(`Transaction complete! ${quantity}x ${item.name} ($${total.toFixed(2)})`);
+    showToast(`Transaction complete! ${quantity}x ${item.name} (${Number(total || 0).toLocaleString('en-US')} Ks)`);
+    fetchDashboardReport();
   };
 
   // Handler for creating a new boutique invoice from Invoices view
@@ -442,15 +476,24 @@ export default function App() {
 
         let nextStock = p.stock;
         let nextBalanceMl = p.openBottle?.balance_ml ?? p.balance_ml;
+        let nextDecantPrices = p.decantPrices;
 
         matchingLines.forEach(line => {
           const qty = Number(line.qty) || 0;
           if (qty <= 0) return;
 
           if (line.isDecant || line.type === 'decant') {
-            const usedMl = qty * (Number(line.size_ml) || 0);
+            const lineSizeMl = Number(line.size_ml) || 0;
+            const usedMl = qty * lineSizeMl;
             if (nextBalanceMl !== undefined && nextBalanceMl !== null && usedMl > 0) {
               nextBalanceMl = Math.max(0, Number(nextBalanceMl) - usedMl);
+            }
+            if (Array.isArray(nextDecantPrices) && lineSizeMl > 0) {
+              nextDecantPrices = nextDecantPrices.map((tier) =>
+                Number(tier.size_ml) === lineSizeMl
+                  ? { ...tier, status: 'Sold Out' }
+                  : tier
+              );
             }
           } else {
             nextStock = Math.max(0, nextStock - qty);
@@ -462,6 +505,7 @@ export default function App() {
           stock: nextStock,
           qty: nextStock,
           balance_ml: nextBalanceMl !== undefined ? nextBalanceMl : p.balance_ml,
+          decantPrices: nextDecantPrices,
           openBottle: p.openBottle
             ? { ...p.openBottle, balance_ml: nextBalanceMl !== undefined ? nextBalanceMl : p.openBottle.balance_ml }
             : p.openBottle
@@ -475,12 +519,14 @@ export default function App() {
           ? newInvoiceData.total 
           : parseFloat(String(newInvoiceData.total || '').replace(/[^0-9.-]+/g, '')) || 0);
 
-    // 2. Update dashboard metrics & prepend invoice
+    // 2. Prepend to invoices list and refresh dashboard metrics from backend
+    setInvoicesList(prev => [newInvoiceData, ...prev]);
+
     setDashboardData(prev => {
-      const currentSalesNum = parseFloat(prev.metrics.todaySales.value.replace(/[^0-9.-]+/g, "")) || 0;
+      const currentSalesNum = Number(prev.metrics.todaySales.rawValue ?? 0);
       const isPaid = (newInvoiceData.status || '').toLowerCase() === 'paid';
       const newTotalSales = isPaid ? currentSalesNum + totalNum : currentSalesNum;
-      const currentInvoicesNum = parseInt(prev.metrics.invoices.value, 10) || 0;
+      const currentInvoicesNum = Number(prev.metrics.invoices.rawValue ?? 0);
       const newTotalInvoices = currentInvoicesNum + 1;
 
       return {
@@ -489,10 +535,12 @@ export default function App() {
           ...prev.metrics,
           todaySales: {
             ...prev.metrics.todaySales,
-            value: `$${newTotalSales.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+            rawValue: newTotalSales,
+            value: `${newTotalSales.toLocaleString('en-US')} Ks`
           },
           invoices: {
             ...prev.metrics.invoices,
+            rawValue: newTotalInvoices,
             value: String(newTotalInvoices)
           }
         },
@@ -501,6 +549,8 @@ export default function App() {
     });
 
     showToast(`Invoice ${newInvoiceData.id} created successfully (${newInvoiceData.status})!`);
+    fetchDashboardReport();
+    fetchInvoicesList();
   };
 
   // Handler for restocking
@@ -529,6 +579,7 @@ export default function App() {
       }));
       showToast(`Updated "${stockData.name}" details successfully!`);
       fetchPerfumesList();
+      fetchDashboardReport();
       return;
     }
 
@@ -568,8 +619,9 @@ export default function App() {
       } else {
         showToast(`Stock updated: +${addedQty} units added to ${stockData.name}!`);
       }
-      // Re-fetch perfumes from server to ensure fresh state
+      // Re-fetch perfumes and dashboard from server to ensure fresh state
       fetchPerfumesList();
+      fetchDashboardReport();
     } else {
       const newId = stockData.id || `perf-${Date.now()}`;
       const newItem = {
@@ -603,6 +655,7 @@ export default function App() {
       setCatalog(prev => [newItem, ...prev]);
       const decantNote = newItem.hasDecant ? ' + Decant configured' : '';
       showToast(`Registered "${newItem.name}" (${newItem.stock} units${decantNote}) into stock catalog!`);
+      fetchDashboardReport();
     }
   };
 
@@ -628,6 +681,7 @@ export default function App() {
     ));
     showToast(`Deleted "${itemData?.name || 'Fragrance'}" from stock catalog.`);
     fetchPerfumesList();
+    fetchDashboardReport();
   };
 
   // If not logged in, render the luxury login screen
@@ -780,6 +834,13 @@ export default function App() {
         {currentNav === 'dashboard' && (
           <DashboardView
             data={dashboardData}
+            activeTimeRange={dashboardTimeRange}
+            onTimeRangeChange={handleDashboardTimeRangeChange}
+            customRange={dashboardCustomRange}
+            onCustomRangeChange={handleDashboardCustomRangeChange}
+            isLoading={dashboardLoading}
+            error={dashboardError}
+            onRetry={() => fetchDashboardReport(dashboardTimeRange, dashboardCustomRange)}
             onOpenStock={() => setCurrentNav('stock')}
             onOpenInvoices={() => setCurrentNav('invoices')}
             onNewSale={() => setIsSaleModalOpen(true)}
@@ -790,7 +851,7 @@ export default function App() {
         {currentNav === 'stock' && (
           <StockRegisterView
             catalog={catalog}
-            invoices={dashboardData.recentInvoices}
+            invoices={invoicesList}
             onRestock={handleRestock}
             onRegisterStock={handleRegisterStock}
             onDeleteStock={handleDeleteStock}
@@ -799,7 +860,7 @@ export default function App() {
 
         {currentNav === 'invoices' && (
           <InvoicesView
-            invoices={dashboardData.recentInvoices}
+            invoices={invoicesList}
             catalog={catalog}
             onAddInvoice={handleAddInvoice}
           />
