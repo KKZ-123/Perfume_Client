@@ -588,7 +588,7 @@ export const LoginView = ({ onLogin, sessionExpiredMessage = '' }) => {
                       id="pos-staff-id"
                       type="text"
                       className="pos-input pos-auth-input"
-                      placeholder="john@gmail.com.mm"
+                      placeholder="user@gmail.com.mm"
                       value={userId}
                       onChange={(e) => {
                         setUserId(e.target.value);
@@ -704,7 +704,7 @@ export const LoginView = ({ onLogin, sessionExpiredMessage = '' }) => {
                         id="pos-forgot-contact"
                         type="text"
                         className="pos-input pos-auth-input pos-forgot-input"
-                        placeholder="john@gmail.com.mm"
+                        placeholder="user@gmail.com.mm"
                         value={forgotContact}
                         onChange={(e) => {
                           setForgotContact(e.target.value);
