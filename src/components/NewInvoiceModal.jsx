@@ -771,12 +771,21 @@ export const NewInvoiceModal = ({ isOpen, onClose, catalog = [], onCreateInvoice
               disabled={stockErrors.length > 0 || isSubmitting}
               style={{
                 padding: '10px 24px',
-                opacity: stockErrors.length > 0 || isSubmitting ? 0.55 : 1,
+                opacity: stockErrors.length > 0 || isSubmitting ? 0.72 : 1,
                 cursor: stockErrors.length > 0 || isSubmitting ? 'not-allowed' : 'pointer'
               }}
             >
-              <CheckIcon className="w-4 h-4" />
-              <span>{isSubmitting ? 'Creating...' : 'Create'}</span>
+              {isSubmitting ? (
+                <>
+                  <span className="pos-auth-spinner" style={{ width: '14px', height: '14px' }} />
+                  <span>Creating...</span>
+                </>
+              ) : (
+                <>
+                  <CheckIcon className="w-4 h-4" />
+                  <span>Create</span>
+                </>
+              )}
             </button>
           </div>
         </form>

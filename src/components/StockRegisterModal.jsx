@@ -1742,11 +1742,18 @@ const StockRegisterForm = ({
               disabled={isSubmitting}
               style={{
                 padding: '10px 24px',
-                opacity: isSubmitting ? 0.7 : 1,
-                cursor: isSubmitting ? 'not-allowed' : 'pointer'
+                opacity: isSubmitting ? 0.85 : 1,
+                cursor: isSubmitting ? 'wait' : 'pointer'
               }}
             >
-              <span>{isSubmitting ? 'Saving...' : (isEditMode ? 'Update' : 'Save')}</span>
+              {isSubmitting ? (
+                <>
+                  <span className="pos-auth-spinner" style={{ width: '14px', height: '14px' }} />
+                  <span>Saving...</span>
+                </>
+              ) : (
+                <span>{isEditMode ? 'Update' : 'Save'}</span>
+              )}
             </button>
           </div>
         </form>

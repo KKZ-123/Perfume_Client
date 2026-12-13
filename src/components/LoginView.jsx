@@ -64,6 +64,7 @@ export const LoginView = ({ onLogin, sessionExpiredMessage = '' }) => {
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [forgotLoading, setForgotLoading] = useState(false);
+  const [forgotAction, setForgotAction] = useState(''); // 'send' | 'resend' | 'verify' | 'reset'
 
   const forgotContactRef = useRef(null);
   const otpInputRefs = useRef([]);
@@ -230,6 +231,7 @@ export const LoginView = ({ onLogin, sessionExpiredMessage = '' }) => {
 
     setErrorMessage('');
     setSuccessMessage('');
+    setForgotAction(isResend ? 'resend' : 'send');
     setForgotLoading(true);
 
     try {
@@ -256,8 +258,8 @@ export const LoginView = ({ onLogin, sessionExpiredMessage = '' }) => {
       } else {
         setErrorMessage(
           resData?.message ||
-            resData?.error ||
-            `Failed to send verification code (HTTP ${res.status}).`
+          resData?.error ||
+          `Failed to send verification code (HTTP ${res.status}).`
         );
       }
     } catch (err) {
@@ -268,6 +270,7 @@ export const LoginView = ({ onLogin, sessionExpiredMessage = '' }) => {
       );
     } finally {
       setForgotLoading(false);
+      setForgotAction('');
     }
   };
 
@@ -286,6 +289,7 @@ export const LoginView = ({ onLogin, sessionExpiredMessage = '' }) => {
 
     setErrorMessage('');
     setSuccessMessage('');
+    setForgotAction('verify');
     setForgotLoading(true);
 
     try {
@@ -310,8 +314,8 @@ export const LoginView = ({ onLogin, sessionExpiredMessage = '' }) => {
       } else {
         setErrorMessage(
           resData?.message ||
-            resData?.error ||
-            `Invalid or expired 6-digit code (HTTP ${res.status}).`
+          resData?.error ||
+          `Invalid or expired 6-digit code (HTTP ${res.status}).`
         );
       }
     } catch (err) {
@@ -322,6 +326,7 @@ export const LoginView = ({ onLogin, sessionExpiredMessage = '' }) => {
       );
     } finally {
       setForgotLoading(false);
+      setForgotAction('');
     }
   };
 
@@ -339,6 +344,7 @@ export const LoginView = ({ onLogin, sessionExpiredMessage = '' }) => {
       return;
     }
 
+    setForgotAction('reset');
     setForgotLoading(true);
     const targetId = forgotContact.trim();
     const encodedPassword = encodeBase64(newPassword);
@@ -369,8 +375,8 @@ export const LoginView = ({ onLogin, sessionExpiredMessage = '' }) => {
       } else {
         setErrorMessage(
           resData?.message ||
-            resData?.error ||
-            `Unable to update password (HTTP ${res.status}).`
+          resData?.error ||
+          `Unable to update password (HTTP ${res.status}).`
         );
       }
     } catch (err) {
@@ -381,6 +387,7 @@ export const LoginView = ({ onLogin, sessionExpiredMessage = '' }) => {
       );
     } finally {
       setForgotLoading(false);
+      setForgotAction('');
     }
   };
 
@@ -652,11 +659,14 @@ export const LoginView = ({ onLogin, sessionExpiredMessage = '' }) => {
                 {/* Submit Button */}
                 <button
                   type="submit"
-                  className="pos-signin-submit-btn"
+                  className={`pos-signin-submit-btn ${isLoading ? 'is-loading' : ''}`}
                   disabled={isLoading || !userId || !password}
                 >
                   {isLoading ? (
-                    <span className="pos-auth-spinner" />
+                    <>
+                      <span className="pos-auth-spinner" />
+                      <span>Signing in...</span>
+                    </>
                   ) : (
                     <>
                       <ShieldCheckIcon className="w-4 h-4" />
@@ -687,7 +697,7 @@ export const LoginView = ({ onLogin, sessionExpiredMessage = '' }) => {
                   <form onSubmit={handleSendForgotSubmit}>
                     <div className="pos-form-group">
                       <label className="pos-label" htmlFor="pos-forgot-contact">
-                        Email or Phone
+                        Email
                       </label>
                       <input
                         ref={forgotContactRef}
@@ -700,6 +710,7 @@ export const LoginView = ({ onLogin, sessionExpiredMessage = '' }) => {
                           setForgotContact(e.target.value);
                           if (errorMessage) setErrorMessage('');
                         }}
+                        disabled={forgotLoading}
                         required
                         autoComplete="username"
                       />
@@ -707,11 +718,18 @@ export const LoginView = ({ onLogin, sessionExpiredMessage = '' }) => {
 
                     <button
                       type="submit"
-                      className="pos-signin-submit-btn"
+                      className={`pos-signin-submit-btn ${forgotLoading ? 'is-loading' : ''}`}
                       style={{ marginTop: '6px' }}
                       disabled={forgotLoading || !forgotContact.trim()}
                     >
-                      {forgotLoading ? <span className="pos-auth-spinner" /> : <span>Send</span>}
+                      {forgotLoading ? (
+                        <>
+                          <span className="pos-auth-spinner" />
+                          <span>Sending OTP...</span>
+                        </>
+                      ) : (
+                        <span>Send</span>
+                      )}
                     </button>
                   </form>
                 </>
@@ -779,6 +797,7 @@ export const LoginView = ({ onLogin, sessionExpiredMessage = '' }) => {
                             aria-label={`Digit ${idx + 1} of 6`}
                             className={`pos-otp-digit ${digit ? 'filled' : ''}`}
                             value={digit}
+                            disabled={forgotLoading}
                             onChange={(e) => handleOtpChange(idx, e.target.value)}
                             onKeyDown={(e) => handleOtpKeyDown(idx, e)}
                           />
@@ -788,11 +807,18 @@ export const LoginView = ({ onLogin, sessionExpiredMessage = '' }) => {
 
                     <button
                       type="submit"
-                      className="pos-signin-submit-btn"
+                      className={`pos-signin-submit-btn ${forgotLoading && forgotAction === 'verify' ? 'is-loading' : ''}`}
                       style={{ marginTop: '6px' }}
                       disabled={forgotLoading || !isOtpComplete}
                     >
-                      {forgotLoading ? <span className="pos-auth-spinner" /> : <span>Verify</span>}
+                      {forgotLoading && forgotAction === 'verify' ? (
+                        <>
+                          <span className="pos-auth-spinner" />
+                          <span>Verifying...</span>
+                        </>
+                      ) : (
+                        <span>Verify</span>
+                      )}
                     </button>
 
                     <div className="pos-otp-actions-row">
@@ -802,7 +828,11 @@ export const LoginView = ({ onLogin, sessionExpiredMessage = '' }) => {
                         onClick={() => sendOtpRequest({ isResend: true })}
                         disabled={forgotLoading || resendCooldown > 0}
                       >
-                        {resendCooldown > 0 ? `Resend Code (${resendCooldown}s)` : 'Resend Code'}
+                        {forgotLoading && forgotAction === 'resend'
+                          ? 'Sending...'
+                          : resendCooldown > 0
+                            ? `Resend Code (${resendCooldown}s)`
+                            : 'Resend Code'}
                       </button>
 
                       <button
@@ -917,11 +947,18 @@ export const LoginView = ({ onLogin, sessionExpiredMessage = '' }) => {
 
                     <button
                       type="submit"
-                      className="pos-signin-submit-btn"
+                      className={`pos-signin-submit-btn ${forgotLoading ? 'is-loading' : ''}`}
                       style={{ marginTop: '6px' }}
                       disabled={forgotLoading || !newPassword || !confirmPassword}
                     >
-                      {forgotLoading ? <span className="pos-auth-spinner" /> : <span>Reset Password</span>}
+                      {forgotLoading ? (
+                        <>
+                          <span className="pos-auth-spinner" />
+                          <span>Updating password...</span>
+                        </>
+                      ) : (
+                        <span>Reset Password</span>
+                      )}
                     </button>
                   </form>
                 </>

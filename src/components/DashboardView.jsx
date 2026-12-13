@@ -124,7 +124,28 @@ export const DashboardView = ({
             {data?.header?.date} · {data?.header?.location}
             {data?.header?.periodLabel ? ` · Period: ${data.header.periodLabel}` : ''}
           </span>
-          <h1 className="dashboard-title">{data?.header?.title || 'Sales dashboard'}</h1>
+          <h1 className="dashboard-title" style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <span>{data?.header?.title || 'Sales dashboard'}</span>
+            {isLoading && (
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  fontFamily: 'var(--font-sans)',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  color: 'var(--purple-brand)',
+                  background: '#f3eef8',
+                  padding: '4px 10px',
+                  borderRadius: '9999px'
+                }}
+              >
+                <span className="pos-auth-spinner-dark" />
+                <span>Loading...</span>
+              </span>
+            )}
+          </h1>
         </div>
 
         <div className="header-actions">
