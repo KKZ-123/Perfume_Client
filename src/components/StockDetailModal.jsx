@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { CloseIcon, BoxStockIcon, FlaskIcon, EditIcon } from './Icons';
 import { API_ENDPOINTS, apiFetch } from '../config/api';
+import { PerfumeThumbnail } from './PerfumeThumbnail';
+import { getPerfumeImageUrl } from '../utils/imageHelper';
 
 const formatNumberValue = (val) => {
   if (val === undefined || val === null || val === '') return '—';
@@ -313,25 +315,17 @@ export const StockDetailModal = ({
       <div
         className="modal-card"
         onClick={(e) => e.stopPropagation()}
-        style={{ maxWidth: '760px', width: '94vw', maxHeight: '90vh', display: 'flex', flexDirection: 'column' }}
+        style={{ maxWidth: '920px', width: '94vw', maxHeight: '90vh', display: 'flex', flexDirection: 'column' }}
       >
         {/* Modal Header */}
         <div className="modal-header" style={{ paddingBottom: '14px', borderBottom: '1px solid #e8e2ee' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <div
-              style={{
-                width: '40px',
-                height: '40px',
-                borderRadius: '10px',
-                background: '#f3eef8',
-                color: 'var(--purple-brand)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center'
-              }}
-            >
-              <BoxStockIcon size={20} />
-            </div>
+            <PerfumeThumbnail
+              src={getPerfumeImageUrl(activeItem)}
+              alt={activeItem.name || 'Perfume'}
+              size={48}
+              borderRadius={10}
+            />
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                 <h2 className="modal-title" style={{ fontSize: '18px', margin: 0 }}>
@@ -550,22 +544,22 @@ export const StockDetailModal = ({
                   ) : (
                     filteredDecantItems.map((row) => (
                       <tr key={row.id}>
-                        <td style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)', padding: '8px 10px' }}>
+                        <td style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)', padding: '8px 10px', whiteSpace: 'nowrap' }}>
                           {row.kind}
                         </td>
-                        <td style={{ fontFamily: 'monospace', fontSize: '12px', fontWeight: 600, color: 'var(--purple-brand)', padding: '8px 10px' }}>
+                        <td style={{ fontFamily: 'monospace', fontSize: '12px', fontWeight: 600, color: 'var(--purple-brand)', padding: '8px 10px', whiteSpace: 'nowrap' }}>
                           {row.code}
                         </td>
-                        <td style={{ fontSize: '12.5px', fontWeight: 600, padding: '8px 10px' }}>
+                        <td style={{ fontSize: '12.5px', fontWeight: 600, padding: '8px 10px', whiteSpace: 'nowrap' }}>
                           {row.sizeLabel}
                         </td>
-                        <td style={{ fontSize: '12.5px', fontWeight: 600, padding: '8px 10px' }}>
+                        <td style={{ fontSize: '12.5px', fontWeight: 600, padding: '8px 10px', whiteSpace: 'nowrap' }}>
                           {row.price !== null ? formatNumberValue(row.price) : '—'}
                         </td>
                         <td style={{ fontSize: '12px', color: 'var(--text-secondary)', padding: '8px 10px' }}>
                           {row.detail}
                         </td>
-                        <td style={{ textAlign: 'center', padding: '8px 10px' }}>
+                        <td style={{ textAlign: 'center', padding: '8px 10px', whiteSpace: 'nowrap' }}>
                           <span
                             style={{
                               fontSize: '11px',
@@ -574,7 +568,9 @@ export const StockDetailModal = ({
                               borderRadius: '999px',
                               background: row.badge.bg,
                               color: row.badge.color,
-                              border: `1px solid ${row.badge.border}`
+                              border: `1px solid ${row.badge.border}`,
+                              whiteSpace: 'nowrap',
+                              display: 'inline-block'
                             }}
                           >
                             {row.badge.label}

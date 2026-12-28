@@ -2,6 +2,9 @@ import React, { useState } from 'react';
 import { PlusIcon, BoxStockIcon, EditIcon, TrashIcon, CloseIcon } from './Icons';
 import { StockRegisterModal } from './StockRegisterModal';
 import { StockDetailModal } from './StockDetailModal';
+import { BulkPriceModal } from './BulkPriceModal';
+import { PerfumeThumbnail } from './PerfumeThumbnail';
+import { getPerfumeImageUrl } from '../utils/imageHelper';
 
 // Helper to format numeric values with comma separators, without $ and without trailing .00
 const formatNumberValue = (val) => {
@@ -17,12 +20,13 @@ const formatNumberValue = (val) => {
   return parts.join('.');
 };
 
-export const StockRegisterView = ({ catalog = [], invoices = [], onRestock, onRegisterStock, onDeleteStock }) => {
+export const StockRegisterView = ({ catalog = [], invoices = [], onRestock, onRegisterStock, onDeleteStock, onPricesUpdated }) => {
   const [filter, setFilter] = useState('all');
   const [search, setSearch] = useState('');
   
   // Stock Register & Edit Modal state
   const [isRegisterModalOpen, setIsRegisterModalOpen] = useState(false);
+  const [isBulkPriceModalOpen, setIsBulkPriceModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
 
   // Stock Detail Modal state
@@ -123,6 +127,18 @@ export const StockRegisterView = ({ catalog = [], invoices = [], onRestock, onRe
             </button>
           </div>
 
+          {/* Bulk Price Update Button */}
+          <button
+            type="button"
+            className="action-btn-outline"
+            onClick={() => setIsBulkPriceModalOpen(true)}
+            disabled={catalog.length === 0}
+            title="Update whole bottle or decant prices by brand"
+          >
+            <EditIcon size={14} />
+            <span>Update Prices</span>
+          </button>
+
           {/* Register Stock Button */}
           <button 
             type="button"
@@ -196,36 +212,44 @@ export const StockRegisterView = ({ catalog = [], invoices = [], onRestock, onRe
                       title={`View ${item.name} stock & decant details`}
                     >
                       <td>
-                        <div>
-                          <div style={{ fontWeight: 600, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                            <span>{item.name}</span>
-                            {item.brand && (
-                              <span style={{ fontSize: '10.5px', padding: '1px 6px', borderRadius: '4px', background: '#ede9fe', color: 'var(--purple-brand)', fontWeight: 600 }}>
-                                {item.brand}
-                              </span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                          <PerfumeThumbnail
+                            src={getPerfumeImageUrl(item)}
+                            alt={item.name || 'Perfume'}
+                            size={38}
+                            borderRadius={8}
+                          />
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontWeight: 600, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                              <span>{item.name}</span>
+                              {item.brand && (
+                                <span style={{ fontSize: '10.5px', padding: '1px 6px', borderRadius: '4px', background: '#ede9fe', color: 'var(--purple-brand)', fontWeight: 600 }}>
+                                  {item.brand}
+                                </span>
+                              )}
+                              {item.gender && (
+                                <span style={{ fontSize: '10.5px', padding: '1px 6px', borderRadius: '4px', background: '#f3eef8', color: 'var(--purple-brand)', fontWeight: 600 }}>
+                                  {item.gender}
+                                </span>
+                              )}
+                              {item.hasDecant && (
+                                <span 
+                                  style={{ fontSize: '10.5px', padding: '1px 6px', borderRadius: '4px', background: '#ecfdf5', color: '#047857', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '3px' }}
+                                  title={`Decant open bottle: ${item.openBottle?.code || 'Active'} · ${item.openBottle?.balance_ml ?? item.size_ml} ml available`}
+                                >
+                                  <span>🧪 Decant ({item.openBottle?.balance_ml ?? item.size_ml} ml)</span>
+                                </span>
+                              )}
+                            </div>
+                            {item.notes && (
+                              <div style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>{item.notes}</div>
                             )}
-                            {item.gender && (
-                              <span style={{ fontSize: '10.5px', padding: '1px 6px', borderRadius: '4px', background: '#f3eef8', color: 'var(--purple-brand)', fontWeight: 600 }}>
-                                {item.gender}
-                              </span>
-                            )}
-                            {item.hasDecant && (
-                              <span 
-                                style={{ fontSize: '10.5px', padding: '1px 6px', borderRadius: '4px', background: '#ecfdf5', color: '#047857', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '3px' }}
-                                title={`Decant open bottle: ${item.openBottle?.code || 'Active'} · ${item.openBottle?.balance_ml ?? item.size_ml} ml available`}
-                              >
-                                <span>🧪 Decant ({item.openBottle?.balance_ml ?? item.size_ml} ml)</span>
-                              </span>
+                            {item.hasDecant && Array.isArray(item.decantPrices) && item.decantPrices.length > 0 && (
+                              <div style={{ fontSize: '11px', color: 'var(--purple-brand)', marginTop: '2px', fontWeight: 500 }}>
+                                Decant portions: {item.decantPrices.map(d => `${d.size_ml}ml`).join(' · ')}
+                              </div>
                             )}
                           </div>
-                          {item.notes && (
-                            <div style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>{item.notes}</div>
-                          )}
-                          {item.hasDecant && Array.isArray(item.decantPrices) && item.decantPrices.length > 0 && (
-                            <div style={{ fontSize: '11px', color: 'var(--purple-brand)', marginTop: '2px', fontWeight: 500 }}>
-                              Decant portions: {item.decantPrices.map(d => `${d.size_ml}ml`).join(' · ')}
-                            </div>
-                          )}
                         </div>
                       </td>
                       <td className="col-sku" style={{ fontFamily: 'monospace', color: 'var(--purple-brand)', fontWeight: 600 }}>
@@ -322,6 +346,16 @@ export const StockRegisterView = ({ catalog = [], invoices = [], onRestock, onRe
         onRegisterStock={handleStockSubmitted}
         editItem={editingItem}
       />
+
+      {/* Bulk Price Update by Brand Modal */}
+      {isBulkPriceModalOpen && (
+        <BulkPriceModal
+          isOpen={isBulkPriceModalOpen}
+          onClose={() => setIsBulkPriceModalOpen(false)}
+          catalog={catalog}
+          onPricesUpdated={onPricesUpdated}
+        />
+      )}
 
       {/* Delete Confirmation Modal */}
       {deletingItem && (

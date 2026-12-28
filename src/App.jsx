@@ -290,6 +290,8 @@ export default function App() {
             category: item.category || 'Fragrance',
             gender: item.gender || 'Unisex',
             status: item.status || 'Active',
+            imageUrl: item.image_url || item.image || item.imageUrl || item.photo_url || '',
+            image_url: item.image_url || item.image || item.imageUrl || item.photo_url || '',
             notes: item.notes || '',
             hasDecant: Boolean(item.hasDecant || item.has_decant || item.open_bottle || item.openBottle || (item.decant_prices && item.decant_prices.length > 0) || (item.decantPrices && item.decantPrices.length > 0)),
             openBottle: item.openBottle || item.open_bottle || null,
@@ -646,6 +648,8 @@ export default function App() {
         category: stockData.category || 'Woody / Oriental',
         gender: stockData.gender || 'Male',
         status: stockData.status || 'Active',
+        imageUrl: stockData.imageUrl || stockData.image_url || '',
+        image_url: stockData.image_url || stockData.imageUrl || '',
         notes: stockData.notes?.trim() || 'Signature boutique fragrance',
         offeringType: stockData.offeringType || (stockData.hasDecant ? 'decant' : 'full'),
         hasDecant: Boolean(stockData.hasDecant),
@@ -680,6 +684,56 @@ export default function App() {
       item.id !== targetId
     ));
     showToast(`Deleted "${itemData?.name || 'Fragrance'}" from stock catalog.`);
+    fetchPerfumesList();
+    fetchDashboardReport();
+  };
+
+  // Handler for bulk brand price updates (whole bottle & decant)
+  const handleBulkPricesUpdated = (updatedRows = []) => {
+    if (!Array.isArray(updatedRows) || updatedRows.length === 0) return;
+
+    setCatalog((prev) =>
+      prev.map((item) => {
+        const itemId = item.perfume_id || item.id || item.syskey;
+        const matchingWhole = updatedRows.find(
+          (r) => r.targetType === 'WHOLE' && r.perfumeId === itemId
+        );
+        const matchingDecants = updatedRows.filter(
+          (r) => r.targetType === 'DECANT' && r.perfumeId === itemId
+        );
+
+        if (!matchingWhole && matchingDecants.length === 0) return item;
+
+        const nextPrice = matchingWhole ? matchingWhole.newPrice : item.price;
+        const existingDecants = Array.isArray(item.decantPrices) ? item.decantPrices : [];
+        const nextDecants =
+          matchingDecants.length > 0
+            ? existingDecants.map((tier, idx) => {
+                const tierId = tier.syskey || tier.id || '';
+                const matched = matchingDecants.find(
+                  (md) =>
+                    (tierId && md.tierId === tierId) ||
+                    md.tierIndex === idx ||
+                    Number(md.sizeMl) === Number(tier.size_ml)
+                );
+                return matched
+                  ? { ...tier, sell_price: matched.newPrice, price: matched.newPrice }
+                  : tier;
+              })
+            : existingDecants;
+
+        return {
+          ...item,
+          price: nextPrice,
+          sell_price: nextPrice,
+          decantPrices: nextDecants
+        };
+      })
+    );
+
+    showToast(
+      `Updated ${updatedRows.length} ${updatedRows.length === 1 ? 'price' : 'prices'} successfully!`
+    );
     fetchPerfumesList();
     fetchDashboardReport();
   };
@@ -855,6 +909,7 @@ export default function App() {
             onRestock={handleRestock}
             onRegisterStock={handleRegisterStock}
             onDeleteStock={handleDeleteStock}
+            onPricesUpdated={handleBulkPricesUpdated}
           />
         )}
 

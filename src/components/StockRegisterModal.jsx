@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { CloseIcon, PlusIcon, BoxStockIcon, ChevronDownIcon, CheckIcon, TrashIcon, FlaskIcon } from './Icons';
 import { API_BASE_URL, API_ENDPOINTS, apiFetch, getAccessToken, registerDecantStock } from '../config/api';
+import { PerfumeThumbnail } from './PerfumeThumbnail';
+import { getPerfumeImageUrl, processPerfumeImageFile } from '../utils/imageHelper';
 
 // Categories list matching luxury perfumery standards
 const CATEGORIES = [
@@ -337,6 +339,10 @@ const StockRegisterForm = ({
   const [status, setStatus] = useState(editItem?.status || 'Active');
   const [notes, setNotes] = useState(editItem?.notes || '');
   const [batchCode, setBatchCode] = useState(editItem?.batchCode || '');
+  const [imageUrl, setImageUrl] = useState(() => getPerfumeImageUrl(editItem));
+  const [imageUploading, setImageUploading] = useState(false);
+  const [imageError, setImageError] = useState('');
+  const imageFileInputRef = useRef(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Open Bottle (perfume_openbottle) Form State
@@ -532,6 +538,22 @@ const StockRegisterForm = ({
 
   // UI state
   const [error, setError] = useState('');
+
+  const handleImageFileChange = async (e) => {
+    const file = e.target?.files?.[0];
+    if (!file) return;
+    setImageError('');
+    setImageUploading(true);
+    try {
+      const processedUrl = await processPerfumeImageFile(file);
+      setImageUrl(processedUrl);
+    } catch (err) {
+      setImageError(err?.message || 'Failed to process image.');
+    } finally {
+      setImageUploading(false);
+      if (e.target) e.target.value = '';
+    }
+  };
 
   const handleAutoSku = () => {
     if (!name.trim()) {
@@ -776,6 +798,7 @@ const StockRegisterForm = ({
           original_price: origPriceNum,
           sell_price: priceNum,
           status: statusVal,
+          image_url: imageUrl.trim() || null,
           offering_type: offeringType,
           has_decant: hasDecant,
           open_bottle: openBottleData,
@@ -839,6 +862,8 @@ const StockRegisterForm = ({
               qty: stockNum,
               reorderLevel: reorderNum,
               status: statusVal,
+              imageUrl: imageUrl.trim(),
+              image_url: imageUrl.trim() || null,
               notes: notes.trim() || 'Signature boutique fragrance',
               batchCode: batchCode.trim(),
               offeringType,
@@ -907,6 +932,8 @@ const StockRegisterForm = ({
             qty: stockNum,
             reorderLevel: reorderNum,
             status: statusVal,
+            imageUrl: imageUrl.trim(),
+            image_url: imageUrl.trim() || null,
             notes: notes.trim() || 'Signature boutique fragrance',
             batchCode: batchCode.trim(),
             offeringType,
@@ -1418,6 +1445,102 @@ const StockRegisterForm = ({
                         placeholder="6"
                         required
                       />
+                    </div>
+                  </div>
+
+                  {/* Perfume Image Upload */}
+                  <div className="pos-form-group" style={{ marginTop: '14px', marginBottom: '12px' }}>
+                    <label className="pos-label">Perfume Image</label>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '12px',
+                        padding: '10px 12px',
+                        borderRadius: '10px',
+                        background: '#faf8fc',
+                        border: '1px solid #e8e2ee',
+                        flexWrap: 'wrap'
+                      }}
+                    >
+                      <div style={{ position: 'relative' }}>
+                        <PerfumeThumbnail
+                          src={imageUrl}
+                          alt={name || 'Perfume preview'}
+                          size={60}
+                          borderRadius={10}
+                        />
+                        {imageUrl && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setImageUrl('');
+                              setImageError('');
+                            }}
+                            title="Remove image"
+                            aria-label="Remove perfume image"
+                            style={{
+                              position: 'absolute',
+                              top: '-6px',
+                              right: '-6px',
+                              width: '20px',
+                              height: '20px',
+                              borderRadius: '50%',
+                              border: '1px solid #e8e2ee',
+                              background: '#ffffff',
+                              color: '#dc2626',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              cursor: 'pointer',
+                              padding: 0,
+                              boxShadow: '0 1px 4px rgba(0,0,0,0.12)'
+                            }}
+                          >
+                            <CloseIcon size={11} />
+                          </button>
+                        )}
+                      </div>
+
+                      <div style={{ flex: 1, minWidth: '210px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                          <input
+                            ref={imageFileInputRef}
+                            type="file"
+                            accept="image/*"
+                            onChange={handleImageFileChange}
+                            style={{ display: 'none' }}
+                          />
+                          <button
+                            type="button"
+                            className="action-btn-outline"
+                            onClick={() => imageFileInputRef.current?.click()}
+                            disabled={imageUploading || isSubmitting}
+                            style={{ padding: '6px 12px', fontSize: '12px' }}
+                          >
+                            {imageUploading ? (
+                              <>
+                                <span className="pos-auth-spinner-dark" style={{ width: '12px', height: '12px' }} />
+                                <span>Processing...</span>
+                              </>
+                            ) : (
+                              <>
+                                <PlusIcon size={13} />
+                                <span>{imageUrl ? 'Change Image' : 'Upload Image'}</span>
+                              </>
+                            )}
+                          </button>
+                          <span style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
+                            JPG, PNG, or WebP
+                          </span>
+                        </div>
+
+                        {imageError && (
+                          <div style={{ fontSize: '11.5px', color: 'var(--red-alert)', fontWeight: 600 }}>
+                            {imageError}
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </>

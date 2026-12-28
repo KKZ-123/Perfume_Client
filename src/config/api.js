@@ -1,4 +1,5 @@
-export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
+export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
+export const LOCAL_API_BASE_URL = 'http://localhost:5000/api';
 
 export const API_ENDPOINTS = {
   LOGIN: `${API_BASE_URL}/users/login`,
@@ -8,6 +9,8 @@ export const API_ENDPOINTS = {
   RETOKEN: `${API_BASE_URL}/users/retoken`,
   BRANDS: `${API_BASE_URL}/brands`,
   PERFUMES: `${API_BASE_URL}/perfumes`,
+  PERFUMES_BULK_PRICE: `${API_BASE_URL}/perfumes/prices/bulk`,
+  LOCAL_PERFUMES_BULK_PRICE: `${LOCAL_API_BASE_URL}/perfumes/prices/bulk`,
   DECANT_REGISTER: `${API_BASE_URL}/perfumes/decant/register`,
   OPENBOTTLES: `${API_BASE_URL}/openbottles`,
   DECANTPRICES: `${API_BASE_URL}/decantprices`,
@@ -746,6 +749,59 @@ export const resetPasswordByUserId = async ({ userid, password, resetToken }) =>
       password
     })
   });
+};
+
+/**
+ * Bulk updates whole bottle and/or decant prices by brand and selected items
+ * POST /api/perfumes/prices/bulk (binds configured API URL and localhost:5000 locally)
+ */
+export const bulkUpdatePerfumePrices = async (payload) => {
+  const primaryUrl = API_ENDPOINTS.PERFUMES_BULK_PRICE;
+  const localUrl = API_ENDPOINTS.LOCAL_PERFUMES_BULK_PRICE;
+  const body = JSON.stringify(payload);
+  const requestInit = {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json'
+    },
+    body
+  };
+
+  const isLocalHostApp =
+    typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+
+  const shouldAlsoCallLocal =
+    isLocalHostApp &&
+    primaryUrl !== localUrl &&
+    !String(primaryUrl).startsWith('http://localhost:5000');
+
+  if (!shouldAlsoCallLocal) {
+    return await apiFetch(primaryUrl, requestInit);
+  }
+
+  const [primaryResult, localResult] = await Promise.allSettled([
+    apiFetch(primaryUrl, requestInit),
+    apiFetch(localUrl, requestInit)
+  ]);
+
+  const primaryRes = primaryResult.status === 'fulfilled' ? primaryResult.value : null;
+  const localRes = localResult.status === 'fulfilled' ? localResult.value : null;
+
+  if (primaryRes && primaryRes.ok) {
+    return primaryRes;
+  }
+  if (localRes && localRes.ok) {
+    return localRes;
+  }
+  if (primaryRes) {
+    return primaryRes;
+  }
+  if (localRes) {
+    return localRes;
+  }
+
+  throw primaryResult.reason || localResult.reason || new Error('Failed to connect to server.');
 };
 
 
